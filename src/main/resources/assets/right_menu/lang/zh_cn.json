@@ -1,0 +1,12 @@
+{
+  "right_menu": "右键菜单",
+  "key.right_menu.toggle_mode": "切换右键菜单模式",
+  "key.right_menu.use": "使用",
+  "key.right_menu.equip": "装备/替换",
+  "key.right_menu.split": "拆分",
+  "key.right_menu.drop": "丢弃",
+  "key.right_menu.open": "打开",
+  "key.right_menu.jei.show_recipes": "查看配方",
+  "key.right_menu.jei.show_uses": "查看用途",
+  "item.right_menu.dev_test_ring": "开发测试戒指（Curios）"
+}

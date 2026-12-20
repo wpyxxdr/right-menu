@@ -1,0 +1,39 @@
+# eclipse
+bin
+*.launch
+.settings
+.metadata
+.classpath
+.project
+
+# idea
+out
+*.ipr
+*.iws
+*.iml
+.idea
+
+# gradle
+build
+.gradle
+
+# other
+eclipse
+run
+
+# Files from Forge MDK
+forge*changelog.txt
+
+# Local runtime / logs / crash dumps
+run-data/
+logs/
+hs_err_pid*
+*.log
+
+# Build / publish / tooling outputs
+repo/
+.DS_Store
+Thumbs.db
+
+# Local compile-only third-party jars (place them in libs/ manually, see README.md)
+libs/*.jar

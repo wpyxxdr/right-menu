@@ -1,0 +1,12 @@
+{
+  "right_menu": "Right Menu",
+  "key.right_menu.toggle_mode": "Toggle Right-Click Menu",
+  "key.right_menu.use": "Use",
+  "key.right_menu.equip": "Equip/Replace",
+  "key.right_menu.split": "Split",
+  "key.right_menu.drop": "Drop",
+  "key.right_menu.open": "Open",
+  "key.right_menu.jei.show_recipes": "Show Recipes",
+  "key.right_menu.jei.show_uses": "Show Uses",
+  "item.right_menu.dev_test_ring": "Dev Test Ring (Curios)"
+}
