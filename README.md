@@ -64,4 +64,4 @@ JEI 与 Curios 仅作为编译期 `compileOnly` 依赖使用，相关 jar 不随
 
 欢迎通过 GitHub Issues 反馈问题或提出建议：
 
-- Issues 链接：（待补充：`https://github.com/wpyxxdr/right-menu/issues`）
+- Issues 链接：（`https://github.com/wpyxxdr/right-menu/issues`）
