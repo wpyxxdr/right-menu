@@ -1,3 +1,11 @@
+right_menu 1.0.1
+================
+ - Add public compatibility API documentation (docs/API.md)
+ - Add offline static verification tasks verifyDistribution / verifyResources
+ - Remove legacy duplicate classes and machine-specific paths from the open-source repo
+ - Dev-only test ring is never packaged into the release jar (data/curios/** excluded)
+ - Bump mod version to 1.0.1
+
 1.20.1 Changelog
 47.4
 ====

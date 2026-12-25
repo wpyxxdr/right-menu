@@ -10,7 +10,7 @@ plugins {
     id 'net.minecraftforge.renamer' version '1.1.8+' // Required on all versions which use SRG maps at runtime.
 }
 
-version = '1.0.0'
+version = '1.0.1'
 group = 'com.right.menu'
 base.archivesName = 'right_menu'
 
@@ -115,7 +115,7 @@ tasks.named('jar', Jar) {
     // This artifact will not be renamed. While this will not launch in production
     // the artifact may be helpful for other developers if your mod is used as a library.
     // By assigning this archive classifier, jar file name will end in '-unobfuscated'
-    // e.g. 'examplemod-1.0-unobfuscated.jar'
+    // e.g. 'right_menu-1.0.1-unobfuscated.jar'
     archiveClassifier = 'unobfuscated'
 }
 
@@ -137,7 +137,7 @@ renamer.enableMixinRefmaps {
 renamer.classes(tasks.named('jar', Jar)) {
     // This artifact will be remapped according to the provided mappings file
     // Setting the classifier to '' will attach no extra details to the file name.
-    // e.g. 'examplemod-1.0.jar'
+    // e.g. 'right_menu-1.0.1.jar'
     archiveClassifier = ''
     // Unless set globally like above, You need to point to the mappings you wish to apply, typically this is
     // the Mapped names to SRG for older versions.
@@ -211,4 +211,367 @@ tasks.register('remapLocalMods') {
 // 开发测试饰品标签仅用于开发环境 runClient；正式 jar 中不携带该数据包标签，避免未知物品引用告警。
 tasks.named('jar', Jar) {
     exclude 'data/curios/**'
+}
+
+// ---------------------------------------------------------------------------
+// 以下为纯静态验证任务定义（校验逻辑自身不参与扫描）
+// 纯静态验证任务（离线可用、兼容配置缓存、不接入 assemble/build/check）
+// 单独运行：
+//   .\gradlew.bat verifyDistribution --offline
+//   .\gradlew.bat verifyResources --offline
+// 也可一起运行：
+//   .\gradlew.bat verifyDistribution verifyResources --offline
+// 所有文件扫描均在任务执行期（doLast）完成，不在配置期解析变体或读取构建产物。
+// ---------------------------------------------------------------------------
+def verifyProjectDir = layout.projectDirectory.asFile
+
+tasks.register('verifyDistribution') {
+    group = 'verification'
+    description = 'Static offline checks for the release jar contents and packaging rules.'
+    doLast {
+        File root = verifyProjectDir
+        List<String> failures = []
+
+        File buildGradleFile = new File(root, 'build.gradle')
+        if (!buildGradleFile.isFile()) {
+            failures << '缺少文件：build.gradle'
+        } else {
+            String rawGradle = buildGradleFile.getText('UTF-8')
+            String codeOnly = rawGradle.replaceAll(/(?s)\/\*.*?\*\//, '')
+            List<String> rawCodeLines = codeOnly.readLines()
+            int verifySectionStart = rawCodeLines.findIndexOf { it.contains('以下为纯静态验证任务定义') }
+            List<String> scopedLines = verifySectionStart >= 0 ? rawCodeLines.subList(0, verifySectionStart) : rawCodeLines
+            List<String> codeLines = scopedLines.collect { it.replaceFirst(/\/\/.*$/, '') }
+            String deobfToken = 'fg.' + 'deobf'
+            if (codeLines.any { it.contains(deobfToken) }) {
+                failures << "build.gradle 不得出现 ${deobfToken}"
+            }
+            codeLines.eachWithIndex { String line, int idx ->
+                if ((line =~ /(?i)\b(implementation|runtimeOnly)\b/) && (line =~ /(?i)(jei|curios)/)) {
+                    failures << "build.gradle 第 ${idx + 1} 行不得对 jei/curios 使用 implementation/runtimeOnly：${line.trim()}"
+                }
+            }
+        }
+
+        File libsDir = new File(root, 'build/libs')
+        List<File> productionJars = []
+        if (!libsDir.isDirectory()) {
+            failures << '缺少目录：build/libs（请先执行构建）'
+        } else {
+            String releaseJarName = "right_menu-${mod_version}.jar"
+            if (!new File(libsDir, releaseJarName).isFile()) {
+                failures << "缺少成品 jar：build/libs/${releaseJarName}"
+            }
+            List<File> allJars = libsDir.listFiles()?.findAll { it.isFile() && it.name.endsWith('.jar') }?.sort { it.name } ?: []
+            productionJars = allJars.findAll { File f ->
+                !(f.name ==~ /.*-(unobfuscated|sources|javadoc|plain)\.jar/)
+            }
+            if (productionJars.isEmpty()) {
+                failures << 'build/libs 下未找到正式产物 jar（排除 -unobfuscated/-sources/-javadoc/-plain 后为空）'
+            }
+        }
+
+        productionJars.each { File jarFile ->
+            String jarLabel = "build/libs/${jarFile.name}"
+            try {
+                new java.util.zip.ZipFile(jarFile).withCloseable { java.util.zip.ZipFile zip ->
+                    List<String> allEntries = zip.entries().collect { it.name }
+                    Set<String> entrySet = allEntries as Set
+                    List<String> classEntries = allEntries.findAll { it.endsWith('.class') }
+
+                    List<String> jeiClasses = classEntries.findAll { it.indexOf('mezz/jei/') >= 0 }
+                    List<String> mezzConfigClasses = classEntries.findAll { it.indexOf('mezzdev/config/') >= 0 }
+                    List<String> curiosClasses = classEntries.findAll { it.indexOf('top/theillusivec4/curios/') >= 0 }
+                    List<String> dreamRelicClasses = classEntries.findAll {
+                        it.toLowerCase(java.util.Locale.ROOT).contains('dream_relics')
+                    }
+                    if (!jeiClasses.isEmpty()) failures << "${jarLabel} 含禁止的 JEI 类：${jeiClasses.join(', ')}"
+                    if (!mezzConfigClasses.isEmpty()) failures << "${jarLabel} 含禁止的 MezzConfig 类：${mezzConfigClasses.join(', ')}"
+                    if (!curiosClasses.isEmpty()) failures << "${jarLabel} 含禁止的 Curios 类：${curiosClasses.join(', ')}"
+                    if (!dreamRelicClasses.isEmpty()) failures << "${jarLabel} 含禁止的 dream_relics 类：${dreamRelicClasses.join(', ')}"
+
+                    List<String> curiosDataEntries = allEntries.findAll { it.startsWith('data/curios/') }
+                    if (!curiosDataEntries.isEmpty()) {
+                        failures << "${jarLabel} 不得包含 data/curios/**：${curiosDataEntries.join(', ')}"
+                    }
+
+                    List<String> devDataEntries = []
+                    allEntries.findAll { it.startsWith('data/') && !it.endsWith('/') && (it.endsWith('.json') || it.endsWith('.mcfunction') || it.endsWith('.txt')) }.each { String entryName ->
+                        if (entryName.toLowerCase(java.util.Locale.ROOT).contains('dev_test_ring')) {
+                            devDataEntries << entryName
+                            return
+                        }
+                        def ze = zip.getEntry(entryName)
+                        if (ze != null) {
+                            String content = zip.getInputStream(ze).getText('UTF-8')
+                            if (content.contains('dev_test_ring')) {
+                                devDataEntries << entryName
+                            }
+                        }
+                    }
+                    if (!devDataEntries.isEmpty()) {
+                        failures << "${jarLabel} 不得暴露 dev_test_ring 正式数据：${devDataEntries.unique().join(', ')}"
+                    }
+
+                    if (!entrySet.contains('right_menu.refmap.json')) {
+                        failures << "${jarLabel} 缺少 right_menu.refmap.json"
+                    } else {
+                        try {
+                            def refmapJson = new groovy.json.JsonSlurper().parse(zip.getInputStream(zip.getEntry('right_menu.refmap.json')), 'UTF-8')
+                            def mappings = (refmapJson instanceof Map) ? refmapJson.mappings : null
+                            if (!(mappings instanceof Map)) {
+                                failures << "${jarLabel} right_menu.refmap.json 缺少 mappings 对象"
+                            } else {
+                                Map<String, String> expectedMappings = [
+                                        'com/right/menu/mixin/InventoryScreenMixin.render'                  : 'Lnet/minecraft/client/gui/screens/inventory/InventoryScreen;m_88315_(Lnet/minecraft/client/gui/GuiGraphics;IIF)V',
+                                        'com/right/menu/mixin/AbstractContainerScreenMixin.render'          : 'Lnet/minecraft/client/gui/screens/inventory/AbstractContainerScreen;m_88315_(Lnet/minecraft/client/gui/GuiGraphics;IIF)V',
+                                        'com/right/menu/mixin/AbstractContainerScreenMixin.renderTooltip'   : 'Lnet/minecraft/client/gui/screens/inventory/AbstractContainerScreen;m_280072_(Lnet/minecraft/client/gui/GuiGraphics;II)V',
+                                        'com/right/menu/mixin/AbstractContainerScreenMixin.mouseReleased'   : 'Lnet/minecraft/client/gui/screens/inventory/AbstractContainerScreen;m_6348_(DDI)Z',
+                                        'com/right/menu/mixin/AbstractContainerMenuMixin.clicked'           : 'Lnet/minecraft/world/inventory/AbstractContainerMenu;m_150399_(IILnet/minecraft/world/inventory/ClickType;Lnet/minecraft/world/entity/player/Player;)V',
+                                        'com/right/menu/mixin/MouseHandlerMixin.grabMouse'                  : 'Lnet/minecraft/client/MouseHandler;m_91601_()V',
+                                        'com/right/menu/mixin/MouseHandlerMixin.releaseMouse'               : 'Lnet/minecraft/client/MouseHandler;m_91602_()V'
+                                ]
+                                List<String> missingMappings = []
+                                List<String> mismatchedMappings = []
+                                expectedMappings.each { String key, String expected ->
+                                    int dot = key.lastIndexOf('.')
+                                    String className = key.substring(0, dot)
+                                    String methodName = key.substring(dot + 1)
+                                    def classMap = mappings[className]
+                                    def actual = (classMap instanceof Map) ? classMap[methodName] : null
+                                    if (actual == null) {
+                                        missingMappings << "${key} -> ${expected}"
+                                    } else if (actual != expected) {
+                                        mismatchedMappings << "${key} 期望 ${expected} 实际 ${actual}"
+                                    }
+                                }
+                                if (!missingMappings.isEmpty()) {
+                                    failures << "${jarLabel} right_menu.refmap.json 缺少映射：${missingMappings.join('; ')}"
+                                }
+                                if (!mismatchedMappings.isEmpty()) {
+                                    failures << "${jarLabel} right_menu.refmap.json 映射不符：${mismatchedMappings.join('; ')}"
+                                }
+                            }
+                        } catch (Exception e) {
+                            failures << "${jarLabel} right_menu.refmap.json 解析失败：${e.message}"
+                        }
+                    }
+
+                    if (!entrySet.contains('META-INF/MANIFEST.MF')) {
+                        failures << "${jarLabel} 缺少 META-INF/MANIFEST.MF"
+                    } else {
+                        String manifestText = zip.getInputStream(zip.getEntry('META-INF/MANIFEST.MF')).getText('UTF-8')
+                        String unfolded = manifestText.replaceAll(/\r?\n /, '')
+                        if (!(unfolded =~ /(?m)^MixinConfigs\s*:.*right_menu\.mixins\.json/)) {
+                            failures << "${jarLabel} MANIFEST 缺少 MixinConfigs: right_menu.mixins.json"
+                        }
+                    }
+
+                    if (!entrySet.contains('META-INF/mods.toml')) {
+                        failures << "${jarLabel} 缺少 META-INF/mods.toml"
+                    } else {
+                        String tomlText = zip.getInputStream(zip.getEntry('META-INF/mods.toml')).getText('UTF-8')
+                        Map<String, String> mandatoryByMod = [:]
+                        String currentMod = null
+                        boolean inDependencies = false
+                        tomlText.eachLine { String rawLine ->
+                            String line = rawLine.replaceFirst(/#.*$/, '').trim()
+                            if (line.startsWith('[[')) {
+                                inDependencies = line.startsWith('[[dependencies.')
+                                currentMod = null
+                            } else if (line.startsWith('[')) {
+                                inDependencies = false
+                                currentMod = null
+                            } else if (inDependencies) {
+                                def modMatch = line =~ /^modId\s*=\s*"([^"]+)"/
+                                if (modMatch.matches()) {
+                                    currentMod = modMatch.group(1)
+                                }
+                                def mandatoryMatch = line =~ /^mandatory\s*=\s*(true|false)/
+                                if (mandatoryMatch.matches() && currentMod != null) {
+                                    mandatoryByMod[currentMod] = mandatoryMatch.group(1)
+                                }
+                            }
+                        }
+                        ['jei', 'curios'].each { String depId ->
+                            if (!mandatoryByMod.containsKey(depId)) {
+                                failures << "${jarLabel} mods.toml 缺少 ${depId} 依赖块"
+                            } else if (mandatoryByMod[depId] != 'false') {
+                                failures << "${jarLabel} mods.toml 中 ${depId} 必须 mandatory=false（实际 ${mandatoryByMod[depId]}）"
+                            }
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                failures << "${jarLabel} 读取失败：${e.message}"
+            }
+        }
+
+        if (!failures.isEmpty()) {
+            throw new GradleException("verifyDistribution 失败（${failures.size()} 项）：\n - " + failures.join('\n - '))
+        }
+        println "verifyDistribution 通过：已校验正式产物 jar：${productionJars*.name.join(', ')}"
+    }
+}
+
+tasks.register('verifyResources') {
+    group = 'verification'
+    description = 'Static offline checks for lang, font and resource path rules.'
+    doLast {
+        File root = verifyProjectDir
+        List<String> failures = []
+        File resDir = new File(root, 'src/main/resources')
+        if (!resDir.isDirectory()) {
+            failures << '缺少资源目录：src/main/resources'
+        } else {
+            resDir.eachFileRecurse { File f ->
+                if (f.isFile()) {
+                    String rel = resDir.toPath().relativize(f.toPath()).toString().replace(File.separatorChar, '/' as char)
+                    if (!rel.startsWith('META-INF/') && rel != rel.toLowerCase(java.util.Locale.ROOT)) {
+                        failures << "资源路径必须全小写（META-INF 标准元数据除外）：${rel}"
+                    }
+                }
+            }
+        }
+
+        def readJsonObject = { File f, String label ->
+            if (!f.isFile()) {
+                failures << "缺少 ${label}"
+                return null
+            }
+            byte[] bytes = f.bytes
+            if (bytes.length >= 3 && bytes[0] == (byte) 0xEF && bytes[1] == (byte) 0xBB && bytes[2] == (byte) 0xBF) {
+                failures << "${label} 含 UTF-8 BOM"
+                return null
+            }
+            try {
+                def parsed = new groovy.json.JsonSlurper().parse(f, 'UTF-8')
+                if (!(parsed instanceof Map)) {
+                    failures << "${label} 顶层必须为 JSON 对象"
+                    return null
+                }
+                return parsed
+            } catch (Exception e) {
+                failures << "${label} JSON 解析失败：${e.message}"
+                return null
+            }
+        }
+
+        Map zh = readJsonObject(new File(resDir, 'assets/right_menu/lang/zh_cn.json'), 'assets/right_menu/lang/zh_cn.json')
+        Map en = readJsonObject(new File(resDir, 'assets/right_menu/lang/en_us.json'), 'assets/right_menu/lang/en_us.json')
+        if (zh != null && en != null) {
+            Set<?> zhKeys = zh.keySet() as Set
+            Set<?> enKeys = en.keySet() as Set
+            def enMissing = (zhKeys - enKeys).sort()
+            def zhMissing = (enKeys - zhKeys).sort()
+            if (!enMissing.isEmpty()) {
+                failures << "lang key 集合不一致：en_us.json 缺少（zh_cn 独有）：${enMissing}"
+            }
+            if (!zhMissing.isEmpty()) {
+                failures << "lang key 集合不一致：zh_cn.json 缺少（en_us 独有）：${zhMissing}"
+            }
+        }
+
+        List<String> requiredLangKeys = [
+                'right_menu',
+                'key.right_menu.toggle_mode',
+                'key.right_menu.use',
+                'key.right_menu.equip',
+                'key.right_menu.split',
+                'key.right_menu.drop',
+                'key.right_menu.open',
+                'key.right_menu.jei.show_recipes',
+                'key.right_menu.jei.show_uses',
+                'item.right_menu.dev_test_ring'
+        ]
+        [zh_cn: zh, en_us: en].each { String langName, Map langMap ->
+            if (langMap != null) {
+                List<String> missingKeys = requiredLangKeys.findAll { !langMap.containsKey(it) }
+                if (!missingKeys.isEmpty()) {
+                    failures << "assets/right_menu/lang/${langName}.json 缺少必要 key：${missingKeys.join(', ')}"
+                }
+            }
+        }
+
+        File fontJsonFile = new File(resDir, 'assets/right_menu/font/smileysans.json')
+        if (!fontJsonFile.isFile()) {
+            failures << '缺少字体的定义文件：assets/right_menu/font/smileysans.json'
+        } else {
+            def fontJson = null
+            try {
+                fontJson = new groovy.json.JsonSlurper().parse(fontJsonFile, 'UTF-8')
+            } catch (Exception e) {
+                failures << "assets/right_menu/font/smileysans.json JSON 解析失败：${e.message}"
+            }
+            if (fontJson != null) {
+                def providers = (fontJson instanceof Map) ? fontJson.providers : null
+                if (!(providers instanceof List)) {
+                    failures << 'assets/right_menu/font/smileysans.json 缺少 providers 数组'
+                } else {
+                    def ttfProvider = providers.find { it instanceof Map && it.type == 'ttf' }
+                    if (ttfProvider == null) {
+                        failures << 'assets/right_menu/font/smileysans.json 缺少 ttf 提供器'
+                    } else {
+                        def fileValue = ttfProvider.file
+                        if (!(fileValue instanceof String) || ((String) fileValue).isEmpty()) {
+                            failures << 'assets/right_menu/font/smileysans.json 的 ttf 提供器缺少 file'
+                        } else {
+                            String fv = (String) fileValue
+                            if (fv != fv.toLowerCase(java.util.Locale.ROOT)) {
+                                failures << "assets/right_menu/font/smileysans.json 的 file 必须全小写：${fv}"
+                            }
+                            if (!(fv ==~ /^[a-z0-9_.-]+:[a-z0-9\/._-]+$/)) {
+                                failures << "assets/right_menu/font/smileysans.json 的 file 不是合法小写 ResourceLocation 路径：${fv}"
+                            }
+                            int colon = fv.indexOf(':')
+                            if (colon > 0) {
+                                String namespace = fv.substring(0, colon)
+                                String path = fv.substring(colon + 1)
+                                if (path.startsWith('font/')) {
+                                    failures << "assets/right_menu/font/smileysans.json 的 file 不得带 font/ 重复前缀：${fv}"
+                                } else {
+                                    File ttfTarget = new File(resDir, "assets/${namespace}/font/${path}")
+                                    if (!ttfTarget.isFile()) {
+                                        failures << "assets/right_menu/font/smileysans.json 的 file 指向不存在的文件：assets/${namespace}/font/${path}"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    def referenceProvider = providers.find { it instanceof Map && it.type == 'reference' && it.id }
+                    if (referenceProvider == null) {
+                        failures << 'assets/right_menu/font/smileysans.json 缺少 reference 回退提供器'
+                    }
+                }
+            }
+        }
+
+        File ttfFile = new File(resDir, 'assets/right_menu/font/smileysans.ttf')
+        if (!ttfFile.isFile()) {
+            failures << '缺少字体文件：assets/right_menu/font/smileysans.ttf'
+        } else {
+            byte[] header = new byte[4]
+            int readTotal = 0
+            ttfFile.withInputStream { java.io.InputStream is ->
+                while (readTotal < 4) {
+                    int n = is.read(header, readTotal, 4 - readTotal)
+                    if (n < 0) {
+                        break
+                    }
+                    readTotal += n
+                }
+            }
+            if (readTotal < 4) {
+                failures << 'assets/right_menu/font/smileysans.ttf 文件过短，无法读取 4 字节 SFNT 头'
+            } else if (!(header[0] == (byte) 0x00 && header[1] == (byte) 0x01 && header[2] == (byte) 0x00 && header[3] == (byte) 0x00)) {
+                String got = header.collect { String.format('%02X', it & 0xFF) }.join(' ')
+                failures << "assets/right_menu/font/smileysans.ttf SFNT 头必须为 00 01 00 00（实际 ${got}）"
+            }
+        }
+
+        if (!failures.isEmpty()) {
+            throw new GradleException("verifyResources 失败（${failures.size()} 项）：\n - " + failures.join('\n - '))
+        }
+        println 'verifyResources 通过：lang / 字体 / 资源路径检查全部通过。'
+    }
 }

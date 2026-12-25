@@ -9,6 +9,7 @@
 | 模组名 | 右键菜单（`right_menu`） |
 | 支持版本 | Minecraft 1.20.1 / Forge 47.4.29 / Java 17 |
 | 模组 ID | `right_menu` |
+| 当前版本 | 1.0.1 |
 | 开源许可证 | MIT（同时保留 Forge MDK 自带的 `LICENSE.txt`，LGPL 2.1） |
 
 ## 功能简介
@@ -21,12 +22,12 @@
 - **JEI 联动（可选）**：已安装 JEI 时，可在菜单中查看配方、查看用途、收藏/取消收藏物品。
 - **Curios 联动（可选）**：已安装 Curios 时，可在菜单中装备、替换饰品及卸下已装备的饰品。
 - **游戏模式限制**：仅在生存 / 冒险模式下可用，创造与旁观模式不弹出菜单。
-- **可扩展 API**：提供菜单项、服务端动作与槽位卸下能力注册接口，便于附属模组扩展菜单。
+- **可扩展 API**：提供菜单项、服务端动作与槽位卸下能力注册接口，便于附属模组扩展菜单，接入说明见 [`docs/API.md`](docs/API.md)。
 
 ## 安装方法
 
 1. 安装 Minecraft 1.20.1 与 Forge 47.4.29。
-2. 将构建得到的 `right_menu-1.0.0.jar` 放入游戏目录下的 `mods/` 文件夹。
+2. 将构建得到的 `right_menu-1.0.1.jar` 放入游戏目录下的 `mods/` 文件夹。
 3. 启动游戏即可。JEI 与 Curios 为可选软依赖，未安装时相关联动自动跳过。
 
 ## 构建方法
@@ -37,7 +38,7 @@
 .\gradlew.bat build
 ```
 
-构建产物位于 `build/libs/`，例如 `right_menu-1.0.0.jar`。
+构建产物位于 `build/libs/`：发布用正式产物为 `right_menu-1.0.1.jar`（`*-unobfuscated.jar` 仅供开发参考，请勿作为发布包上传）。
 
 启动开发环境客户端测试：
 
@@ -65,3 +66,12 @@ JEI 与 Curios 仅作为编译期 `compileOnly` 依赖使用，相关 jar 不随
 欢迎通过 GitHub Issues 反馈问题或提出建议：
 
 - Issues 链接：<https://github.com/wpyxxdr/right-menu/issues>
+
+## 更新日志
+
+### 1.0.1
+
+- 收口公开兼容 API（`com.right.menu.api`），新增 [`docs/API.md`](docs/API.md)。
+- 新增离线静态验证任务 `verifyDistribution` / `verifyResources`。
+- 清理旧版重复类与本机配置，构建脚本与文档去除本机路径。
+- 开发测试饰品仅在开发环境加载，`data/curios/**` 不进入正式产物。
