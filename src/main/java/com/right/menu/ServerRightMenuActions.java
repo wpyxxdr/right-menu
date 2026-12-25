@@ -1,9 +1,12 @@
 package com.right.menu;
 
+import com.right.menu.api.RightMenuApi;
+import com.right.menu.api.ServerActionHandler;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -31,27 +34,27 @@ public class ServerRightMenuActions {
     private static final Map<UUID, ActiveUse> ACTIVE_USES = new HashMap<>();
 
     static {
-        ServerActionRegistry.register(RightMenuActionIds.USE, (player, slotIndex, amount) -> {
+        RightMenuApi.registerServerAction(RightMenuActionIds.USE, (player, slotIndex, amount, extra) -> {
             if (isValidSlotIndex(player, slotIndex)) {
                 startUse(player, slotIndex);
             }
         });
-        ServerActionRegistry.register(RightMenuActionIds.DROP, (player, slotIndex, amount) -> {
+        RightMenuApi.registerServerAction(RightMenuActionIds.DROP, (player, slotIndex, amount, extra) -> {
             if (isValidSlotIndex(player, slotIndex)) {
                 drop(player, slotIndex, amount);
             }
         });
-        ServerActionRegistry.register(RightMenuActionIds.SPLIT, (player, slotIndex, amount) -> {
+        RightMenuApi.registerServerAction(RightMenuActionIds.SPLIT, (player, slotIndex, amount, extra) -> {
             if (isValidSlotIndex(player, slotIndex)) {
                 split(player, slotIndex, amount);
             }
         });
-        ServerActionRegistry.register(RightMenuActionIds.EQUIP, (player, slotIndex, amount) -> {
+        RightMenuApi.registerServerAction(RightMenuActionIds.EQUIP, (player, slotIndex, amount, extra) -> {
             if (isValidSlotIndex(player, slotIndex)) {
                 equip(player, slotIndex);
             }
         });
-        ServerActionRegistry.register(RightMenuActionIds.UNEQUIP, (player, slotIndex, amount) -> {
+        RightMenuApi.registerServerAction(RightMenuActionIds.UNEQUIP, (player, slotIndex, amount, extra) -> {
             if (isValidSlotIndex(player, slotIndex) && !isSlotLockedByActiveUse(player, slotIndex)) {
                 Slot slot = player.containerMenu.getSlot(slotIndex);
                 if (SlotUnequipRegistry.unequip(player, slot)) {
@@ -59,12 +62,27 @@ public class ServerRightMenuActions {
                 }
             }
         });
-        ServerActionRegistry.register(RightMenuActionIds.OPEN, (player, slotIndex, amount) -> {
+        RightMenuApi.registerServerAction(RightMenuActionIds.OPEN, (player, slotIndex, amount, extra) -> {
             if (isValidSlotIndex(player, slotIndex)) {
                 openWorkstation(player, slotIndex);
             }
         });
-        ServerActionRegistry.register(RightMenuActionIds.CANCEL, (player, slotIndex, amount) -> cancelUse(player));
+        RightMenuApi.registerServerAction(RightMenuActionIds.CANCEL, new ServerActionHandler() {
+            @Override
+            public void handle(ServerPlayer player, int slotIndex, int amount, CompoundTag extra) {
+                cancelUse(player);
+            }
+
+            @Override
+            public boolean requiresSlot() {
+                return false;
+            }
+
+            @Override
+            public boolean requiresItem() {
+                return false;
+            }
+        });
     }
 
     /** 槽位下标是否在当前容器菜单合法范围内（防伪造包负数/越界导致 IndexOutOfBoundsException）。 */
@@ -88,9 +106,10 @@ public class ServerRightMenuActions {
     public static void ensureRegistered() {
     }
 
-    /** 通用网络包入口：按 action id 路由到 ServerActionRegistry（附属可注册自定义处理器）。 */
+    /** 通用网络包入口：按 action id 路由到服务端注册表（附属可通过公开 API 注册自定义处理器）。 */
     public static void handle(ServerPlayer player, RightMenuPacket packet) {
-        ServerActionRegistry.dispatch(player, packet.getActionId(), packet.getSlotIndex(), packet.getAmount());
+        ServerActionRegistry.dispatch(player, packet.getActionId(), packet.getSlotIndex(), packet.getAmount(),
+                packet.getExtra());
     }
 
     @SubscribeEvent

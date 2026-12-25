@@ -1,12 +1,10 @@
 package com.right.menu.compat.curios;
 
-import com.right.menu.ClientRightMenuState;
-import com.right.menu.MenuAction;
-import com.right.menu.MenuActionContext;
-import com.right.menu.MenuActionRegistry;
-import com.right.menu.MenuDispatcher;
-import com.right.menu.MenuGroup;
 import com.right.menu.RightMenuMod;
+import com.right.menu.api.MenuAction;
+import com.right.menu.api.MenuActionContext;
+import com.right.menu.api.MenuGroup;
+import com.right.menu.api.RightMenuApi;
 import java.util.Map;
 import java.util.Optional;
 import net.minecraft.network.chat.Component;
@@ -57,8 +55,9 @@ public final class CuriosMenuActions {
             return;
         }
         registered = true;
-        MenuActionRegistry.register(new CuriosEquipAction());
-        MenuActionRegistry.register(new CuriosEquipCosmeticAction());
+        RightMenuApi.registerMenuGroup(CURIOS_GROUP);
+        RightMenuApi.registerMenuAction(new CuriosEquipAction());
+        RightMenuApi.registerMenuAction(new CuriosEquipCosmeticAction());
     }
 
     /** 通用 action id（与 {@link ServerCuriosActions#EQUIP} 一致）。 */
@@ -89,8 +88,7 @@ public final class CuriosMenuActions {
         @Override
         public boolean isAvailable(MenuActionContext ctx) {
             // 使用中不打断：来源槽是使用中锁定槽时隐藏（服务端仍会二次校验拒绝）
-            ClientRightMenuState.UseProgress use = ClientRightMenuState.useProgress;
-            if (use != null && ctx.slotIndex() == use.slotIndex) {
+            if (ctx.isSlotLocked()) {
                 return false;
             }
             Slot slot = ctx.slot();
@@ -107,7 +105,7 @@ public final class CuriosMenuActions {
 
         @Override
         public boolean trigger(MenuActionContext ctx) {
-            MenuDispatcher.sendRequest(ID, ctx.slot().index, 0);
+            RightMenuApi.sendRequest(ID, ctx.slot().index, 0);
             return true;
         }
     }
@@ -140,8 +138,7 @@ public final class CuriosMenuActions {
         @Override
         public boolean isAvailable(MenuActionContext ctx) {
             // 使用中不打断：来源槽是使用中锁定槽时隐藏（服务端仍会二次校验拒绝）
-            ClientRightMenuState.UseProgress use = ClientRightMenuState.useProgress;
-            if (use != null && ctx.slotIndex() == use.slotIndex) {
+            if (ctx.isSlotLocked()) {
                 return false;
             }
             Slot slot = ctx.slot();
@@ -158,7 +155,7 @@ public final class CuriosMenuActions {
 
         @Override
         public boolean trigger(MenuActionContext ctx) {
-            MenuDispatcher.sendRequest(ID, ctx.slot().index, 0);
+            RightMenuApi.sendRequest(ID, ctx.slot().index, 0);
             return true;
         }
     }

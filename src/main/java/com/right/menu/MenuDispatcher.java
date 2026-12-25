@@ -1,5 +1,7 @@
 package com.right.menu;
 
+import com.right.menu.api.MenuActionContext;
+import com.right.menu.api.RightMenuApi;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -83,7 +85,7 @@ public final class MenuDispatcher {
 
     /** 客户端 -> 服务端通用菜单请求唯一入口：action id + 目标槽位 + 参数 amount。 */
     public static void sendRequest(ResourceLocation actionId, int slotIndex, int amount) {
-        NetworkHandler.sendToServer(new RightMenuPacket(actionId, slotIndex, amount));
+        RightMenuApi.sendRequest(actionId, slotIndex, amount);
     }
 
     public static boolean inside(int x, int y, int w, int h, int mx, int my) {

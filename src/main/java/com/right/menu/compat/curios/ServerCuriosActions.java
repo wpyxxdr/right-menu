@@ -1,10 +1,10 @@
 package com.right.menu.compat.curios;
 
 import com.right.menu.RightMenuMod;
-import com.right.menu.ServerActionRegistry;
 import com.right.menu.ServerRightMenuActions;
 import com.right.menu.SlotUnequipProvider;
 import com.right.menu.SlotUnequipRegistry;
+import com.right.menu.api.RightMenuApi;
 import java.util.Map;
 import java.util.Optional;
 import net.minecraft.core.NonNullList;
@@ -42,8 +42,8 @@ public final class ServerCuriosActions {
     }
 
     public static void register() {
-        ServerActionRegistry.register(EQUIP, ServerCuriosActions::handleEquip);
-        ServerActionRegistry.register(EQUIP_COSMETIC, ServerCuriosActions::handleEquipCosmetic);
+        RightMenuApi.registerServerAction(EQUIP, (player, slotIndex, amount, extra) -> handleEquip(player, slotIndex, amount));
+        RightMenuApi.registerServerAction(EQUIP_COSMETIC, (player, slotIndex, amount, extra) -> handleEquipCosmetic(player, slotIndex, amount));
         // 注册 Curios 卸下能力：供统一「卸下」核心菜单项按槽位上下文匹配（客户端 isAvailable）与服务端执行；
         // 本方法由 commonSetup 调用（双端均执行），未装 Curios 时 CuriosCompat.registerServer 直接跳过。
         SlotUnequipRegistry.register(new CuriosUnequipProvider());

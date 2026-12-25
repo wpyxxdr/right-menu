@@ -1,6 +1,7 @@
 package com.right.menu;
 
 import com.right.menu.compat.curios.CuriosCompat;
+import com.right.menu.compat.curios.DevCuriosItems;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.common.Mod;
@@ -16,7 +17,7 @@ public class RightMenuMod {
         IEventBus modBus = FMLJavaModLoadingContext.get().getModEventBus();
         modBus.addListener(this::commonSetup);
         if (CuriosCompat.isDevTestEnabled()) {
-            //DevCuriosItems.register(modBus);
+            DevCuriosItems.register(modBus);
         }
         MinecraftForge.EVENT_BUS.addListener(RightMenuPlayerEvents::onPlayerLoggedIn);
     }

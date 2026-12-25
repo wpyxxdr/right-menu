@@ -1,5 +1,6 @@
 package com.right.menu;
 
+import com.right.menu.api.MenuGroup;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;

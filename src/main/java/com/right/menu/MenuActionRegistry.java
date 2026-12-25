@@ -1,5 +1,9 @@
 package com.right.menu;
 
+import com.right.menu.api.MenuAction;
+import com.right.menu.api.MenuActionContext;
+import com.right.menu.api.MenuGroup;
+import com.right.menu.logic.MenuOrdering;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -26,12 +30,13 @@ public final class MenuActionRegistry {
 
     // 排序第一优先：alwaysLast 组显式置底（Boolean false < true，普通组在前），
     // 不依赖 order 数值，确保以后新增任何扩展组都排在属性组上方。
-    private static final Comparator<MenuAction> ORDER = Comparator
-            .comparing((MenuAction a) -> a.group().alwaysLast())
-            .thenComparingInt((MenuAction a) -> a.group().order())
-            .thenComparing(a -> a.group().id().toString())
-            .thenComparingInt(MenuAction::order)
-            .thenComparing(a -> a.id().toString());
+    private static final Comparator<MenuAction> ORDER = (a, b) -> MenuOrdering.compare(sortKey(a), sortKey(b));
+
+    private static MenuOrdering.SortKey sortKey(MenuAction action) {
+        MenuGroup group = action.group();
+        return new MenuOrdering.SortKey(group.alwaysLast(), group.order(), group.id().toString(),
+                action.order(), action.id().toString());
+    }
 
     static {
         BuiltinMenuActions.registerAll();
@@ -44,6 +49,7 @@ public final class MenuActionRegistry {
         Objects.requireNonNull(action, "action");
         Objects.requireNonNull(action.id(), "action.id");
         Objects.requireNonNull(action.group(), "action.group");
+        MenuGroupRegistry.register(action.group());
         MenuAction previous = ACTIONS.putIfAbsent(action.id(), action);
         if (previous != null) {
             throw new IllegalArgumentException("Duplicate menu action id: " + action.id());

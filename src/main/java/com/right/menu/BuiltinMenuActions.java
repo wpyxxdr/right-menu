@@ -1,5 +1,9 @@
 package com.right.menu;
 
+import com.right.menu.api.MenuAction;
+import com.right.menu.api.MenuActionContext;
+import com.right.menu.api.MenuGroup;
+import com.right.menu.api.RightMenuApi;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -31,13 +35,15 @@ final class BuiltinMenuActions {
     }
 
     static void registerAll() {
-        MenuActionRegistry.register(new UseAction());
-        MenuActionRegistry.register(new EquipAction());
-        MenuActionRegistry.register(new UnequipAction());
-        MenuActionRegistry.register(new OpenAction());
-        MenuActionRegistry.register(new SplitAction());
-        MenuActionRegistry.register(new DropAction());
-        MenuActionRegistry.register(new AttributeAction());
+        RightMenuApi.registerMenuGroup(MenuGroup.CORE);
+        RightMenuApi.registerMenuGroup(MenuGroup.ATTRIBUTES);
+        RightMenuApi.registerMenuAction(new UseAction());
+        RightMenuApi.registerMenuAction(new EquipAction());
+        RightMenuApi.registerMenuAction(new UnequipAction());
+        RightMenuApi.registerMenuAction(new OpenAction());
+        RightMenuApi.registerMenuAction(new SplitAction());
+        RightMenuApi.registerMenuAction(new DropAction());
+        RightMenuApi.registerMenuAction(new AttributeAction());
     }
 
     /** 标签「功能名（当前绑定键）」，改键后动态更新。 */
@@ -111,7 +117,7 @@ final class BuiltinMenuActions {
         public boolean trigger(MenuActionContext ctx) {
             Slot slot = ctx.slot();
             int duration = slot.getItem().getUseDuration();
-            MenuDispatcher.sendRequest(RightMenuActionIds.USE, slot.index, 0);
+            RightMenuApi.sendRequest(RightMenuActionIds.USE, slot.index, 0);
             Player player = Minecraft.getInstance().player;
             ClientRightMenuState.useProgress = new ClientRightMenuState.UseProgress(
                     slot.index, slot.getItem().copy(), duration, player.tickCount + duration);
@@ -159,7 +165,7 @@ final class BuiltinMenuActions {
 
         @Override
         public boolean trigger(MenuActionContext ctx) {
-            MenuDispatcher.sendRequest(RightMenuActionIds.EQUIP, ctx.slot().index, 0);
+            RightMenuApi.sendRequest(RightMenuActionIds.EQUIP, ctx.slot().index, 0);
             return true;
         }
     }
@@ -185,7 +191,7 @@ final class BuiltinMenuActions {
 
         @Override
         public boolean trigger(MenuActionContext ctx) {
-            MenuDispatcher.sendRequest(RightMenuActionIds.UNEQUIP, ctx.slot().index, 0);
+            RightMenuApi.sendRequest(RightMenuActionIds.UNEQUIP, ctx.slot().index, 0);
             return true;
         }
     }
@@ -213,7 +219,7 @@ final class BuiltinMenuActions {
         @Override
         public boolean trigger(MenuActionContext ctx) {
             CursorPreserver.capture();
-            MenuDispatcher.sendRequest(RightMenuActionIds.OPEN, ctx.slot().index, 0);
+            RightMenuApi.sendRequest(RightMenuActionIds.OPEN, ctx.slot().index, 0);
             return true;
         }
     }

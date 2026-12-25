@@ -1,11 +1,11 @@
 package com.right.menu.compat.jei;
 
-import com.right.menu.MenuAction;
-import com.right.menu.MenuActionContext;
-import com.right.menu.MenuActionRegistry;
-import com.right.menu.MenuGroup;
 import com.right.menu.RightMenuKeyMappings;
 import com.right.menu.RightMenuMod;
+import com.right.menu.api.MenuAction;
+import com.right.menu.api.MenuActionContext;
+import com.right.menu.api.MenuGroup;
+import com.right.menu.api.RightMenuApi;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -43,9 +43,10 @@ public final class JeiMenuActions {
         registered = true;
         showRecipesKey = RightMenuKeyMappings.registerExtraMapping(KEY_SHOW_RECIPES, GLFW.GLFW_KEY_U);
         showUsesKey = RightMenuKeyMappings.registerExtraMapping(KEY_SHOW_USES, GLFW.GLFW_KEY_T);
-        MenuActionRegistry.register(new ShowRecipesAction());
-        MenuActionRegistry.register(new ShowUsesAction());
-        MenuActionRegistry.register(new ToggleBookmarkAction());
+        RightMenuApi.registerMenuGroup(JEI_GROUP);
+        RightMenuApi.registerMenuAction(new ShowRecipesAction());
+        RightMenuApi.registerMenuAction(new ShowUsesAction());
+        RightMenuApi.registerMenuAction(new ToggleBookmarkAction());
     }
 
     /** 标签「功能名（当前绑定键）」，改键后动态更新。 */

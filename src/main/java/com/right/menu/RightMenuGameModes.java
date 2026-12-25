@@ -1,5 +1,6 @@
 package com.right.menu;
 
+import com.right.menu.logic.GameModeRules;
 import net.minecraft.world.level.GameType;
 
 /**
@@ -12,6 +13,6 @@ public final class RightMenuGameModes {
     }
 
     public static boolean isAllowed(GameType type) {
-        return type == GameType.SURVIVAL || type == GameType.ADVENTURE;
+        return GameModeRules.isAllowed(type == null ? null : type.name());
     }
 }

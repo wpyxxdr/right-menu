@@ -1,5 +1,6 @@
 package com.right.menu;
 
+import com.right.menu.api.MenuAction;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.api.distmarker.Dist;
