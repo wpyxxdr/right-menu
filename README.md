@@ -1,6 +1,6 @@
 # 右键菜单（right_menu）
 
-一个面向 Minecraft 1.20.1 Forge 的右键菜单模组：在物品栏、箱子、熔炉、工作台等容器界面中，右键点击物品即可弹出一个快捷操作菜单，把常用操作集中到鼠标旁边。
+一个面向 Minecraft 1.20.1 Forge 的右键菜单模组：在物品栏、工作台等容器界面中，右键点击物品即可弹出一个快捷操作菜单，把常用操作集中到鼠标旁边。
 
 ## 基本信息
 
@@ -64,4 +64,4 @@ JEI 与 Curios 仅作为编译期 `compileOnly` 依赖使用，相关 jar 不随
 
 欢迎通过 GitHub Issues 反馈问题或提出建议：
 
-- Issues 链接：（待补充：`https://github.com/wpyxxdr/right-menu/issues`）
+- Issues 链接：<https://github.com/wpyxxdr/right-menu/issues>
