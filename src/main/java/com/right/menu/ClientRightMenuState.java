@@ -39,6 +39,9 @@ public class ClientRightMenuState {
     public static UseProgress useProgress = null;
     public static long toastStartMs = 0;
     public static final long TOAST_DURATION_MS = 1500;
+    public static final String DEFAULT_TOAST_TEXT = "正在使用物品";
+    /** 当前提示框文字（沿用居中半透明提示框样式，短暂淡出）。 */
+    public static String toastText = DEFAULT_TOAST_TEXT;
     /** JEI 纯查询打开界面期间置位：onClosing 跳过发送 CANCEL 与清空 useProgress，不打断正在使用的物品。 */
     public static boolean preserveUseStateOnClose = false;
 
@@ -62,6 +65,11 @@ public class ClientRightMenuState {
     }
 
     public static void showToast() {
+        showToast(DEFAULT_TOAST_TEXT);
+    }
+
+    public static void showToast(String text) {
+        toastText = text == null || text.isEmpty() ? DEFAULT_TOAST_TEXT : text;
         toastStartMs = System.currentTimeMillis();
     }
 

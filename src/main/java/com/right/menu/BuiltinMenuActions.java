@@ -165,6 +165,21 @@ final class BuiltinMenuActions {
 
         @Override
         public boolean trigger(MenuActionContext ctx) {
+            Player player = ctx.player();
+            Slot slot = ctx.slot();
+            if (player != null && slot != null && ctx.stack() != null && !ctx.stack().isEmpty()
+                    && ctx.stack().getItem() instanceof Equipable equipable
+                    && equipable.getEquipmentSlot().isArmor()) {
+                int armorIdx = ClientRightMenuState.armorSlotIndex(equipable.getEquipmentSlot());
+                if (armorIdx >= 0) {
+                    ItemStack oldArmor = player.getInventory().getItem(armorIdx);
+                    if (!oldArmor.isEmpty()
+                            && !ServerRightMenuActions.canArmorItemBeUnequipped(player, equipable.getEquipmentSlot(), oldArmor)) {
+                        ClientRightMenuState.showToast(ServerRightMenuActions.TOAST_CANNOT_REPLACE);
+                        return true;
+                    }
+                }
+            }
             RightMenuApi.sendRequest(RightMenuActionIds.EQUIP, ctx.slot().index, 0);
             return true;
         }
@@ -191,6 +206,10 @@ final class BuiltinMenuActions {
 
         @Override
         public boolean trigger(MenuActionContext ctx) {
+            if (!SlotUnequipRegistry.canUnequip(ctx.player(), ctx.slot())) {
+                ClientRightMenuState.showToast(ServerRightMenuActions.TOAST_CANNOT_UNEQUIP);
+                return true;
+            }
             RightMenuApi.sendRequest(RightMenuActionIds.UNEQUIP, ctx.slot().index, 0);
             return true;
         }

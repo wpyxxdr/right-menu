@@ -358,7 +358,8 @@ public class MenuRenderer {
         }
         float alpha = 0.5f * (1f - elapsed / (float) ClientRightMenuState.TOAST_DURATION_MS);
         Font font = Minecraft.getInstance().font;
-        String text = "正在使用物品";
+        String text = ClientRightMenuState.toastText == null || ClientRightMenuState.toastText.isEmpty()
+                ? ClientRightMenuState.DEFAULT_TOAST_TEXT : ClientRightMenuState.toastText;
         int tw = font.width(text);
         int boxW = tw + 24;
         int boxH = 24;

@@ -1,5 +1,6 @@
 package com.right.menu.compat.curios;
 
+import com.right.menu.NetworkHandler;
 import com.right.menu.RightMenuMod;
 import com.right.menu.ServerRightMenuActions;
 import com.right.menu.SlotUnequipProvider;
@@ -13,6 +14,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
@@ -74,36 +76,36 @@ public final class ServerCuriosActions {
         if (handler == null) {
             return;
         }
-        // 优先找第一个匹配类型且为空的槽位装备；该类型全满时与第一个槽位交换
-        for (String identifier : slots.keySet()) {
-            Optional<ICurioStacksHandler> shOpt = handler.getStacksHandler(identifier);
-            if (shOpt.isEmpty()) {
-                continue;
-            }
-            ICurioStacksHandler sh = shOpt.get();
-            IDynamicStackHandler stacks = sh.getStacks();
-            int size = sh.getSlots();
-
-            for (int i = 0; i < size; i++) {
-                if (stacks.getStackInSlot(i).isEmpty()) {
-                    ItemStack toEquip = slot.remove(slot.getItem().getCount());
-                    handler.setEquippedCurio(identifier, i, toEquip);
-                    // 播放新装备饰品自身的固有装备音效（服务端权威、单次广播）
-                    playCurioEquipSound(player, toEquip, identifier, i, false, isVisible(sh, i));
-                    menu.broadcastChanges();
-                    return;
-                }
-            }
-            // 全满：与第一个槽位交换，旧饰品安全放回原物品栏槽位（不吞、不复制、不掉虚空）
-            ItemStack oldCurio = stacks.getStackInSlot(0).copy();
-            ItemStack toEquip = slot.remove(slot.getItem().getCount());
-            handler.setEquippedCurio(identifier, 0, toEquip);
-            slot.container.setItem(slot.getSlotIndex(), oldCurio);
-            // 替换只播新饰品音效，避免新旧叠播
-            playCurioEquipSound(player, toEquip, identifier, 0, false, isVisible(sh, 0));
-            menu.broadcastChanges();
+        ItemStack requested = slot.getItem();
+        Optional<CuriosRules.EquipTarget> targetOpt = CuriosRules.findEquipTarget(player, requested, handler, false);
+        if (targetOpt.isEmpty()) {
             return;
         }
+        CuriosRules.EquipTarget target = targetOpt.get();
+        // 服务端权威校验：替换时先校验旧饰品 canUnequip（含事件），再校验新饰品 canEquip（含事件）；任一拒绝则整个操作不移动任何物品
+        if (target.replace()) {
+            if (!CuriosRules.checkUnequipNative(target, target.existing())
+                    || !CuriosRules.checkEquipNative(target, requested)) {
+                NetworkHandler.sendToast(player, ServerRightMenuActions.TOAST_CANNOT_REPLACE);
+                return;
+            }
+        } else if (!CuriosRules.checkEquipNative(target, requested)) {
+            NetworkHandler.sendToast(player, ServerRightMenuActions.TOAST_CANNOT_EQUIP);
+            return;
+        }
+        // 校验通过后才修改槽位：整堆移入，替换时旧饰品安全放回原物品栏槽位（不吞、不复制、不掉虚空）
+        ItemStack oldCurio = target.replace() ? target.existing().copy() : ItemStack.EMPTY;
+        ItemStack toEquip = slot.remove(requested.getCount());
+        if (toEquip.isEmpty()) {
+            return;
+        }
+        handler.setEquippedCurio(target.identifier(), target.index(), toEquip);
+        if (target.replace()) {
+            slot.container.setItem(slot.getSlotIndex(), oldCurio);
+        }
+        // 播放新装备饰品自身的固有装备音效（服务端权威、单次广播）；替换只播新饰品音效，避免新旧叠播
+        playCurioEquipSound(player, toEquip, target.identifier(), target.index(), false, target.visible());
+        menu.broadcastChanges();
     }
 
     /**
@@ -137,42 +139,36 @@ public final class ServerCuriosActions {
         if (handler == null) {
             return;
         }
-        // 只处理具备装饰槽（hasCosmetic）能力的匹配槽位类型；优先第一个空装饰槽，全满则与第一个交换
-        for (String identifier : slots.keySet()) {
-            Optional<ICurioStacksHandler> shOpt = handler.getStacksHandler(identifier);
-            if (shOpt.isEmpty()) {
-                continue;
-            }
-            ICurioStacksHandler sh = shOpt.get();
-            if (!sh.hasCosmetic()) {
-                continue;
-            }
-            IDynamicStackHandler cosmeticStacks = sh.getCosmeticStacks();
-            int size = sh.getSlots();
-            if (size <= 0) {
-                continue;
-            }
-
-            for (int i = 0; i < size; i++) {
-                if (cosmeticStacks.getStackInSlot(i).isEmpty()) {
-                    ItemStack toEquip = slot.remove(slot.getItem().getCount());
-                    cosmeticStacks.setStackInSlot(i, toEquip);
-                    // 装饰槽：播放新装备饰品自身的固有装备音效（cosmetic=true）
-                    playCurioEquipSound(player, toEquip, identifier, i, true, true);
-                    menu.broadcastChanges();
-                    return;
-                }
-            }
-            // 装饰槽全满：与第一个装饰槽安全交换，旧装饰饰品放回原物品栏槽位（不吞、不复制、不掉虚空）
-            ItemStack oldCosmetic = cosmeticStacks.getStackInSlot(0).copy();
-            ItemStack toEquip = slot.remove(slot.getItem().getCount());
-            cosmeticStacks.setStackInSlot(0, toEquip);
-            slot.container.setItem(slot.getSlotIndex(), oldCosmetic);
-            // 替换只播新饰品音效，避免新旧叠播
-            playCurioEquipSound(player, toEquip, identifier, 0, true, true);
-            menu.broadcastChanges();
+        ItemStack requested = slot.getItem();
+        Optional<CuriosRules.EquipTarget> targetOpt = CuriosRules.findEquipTarget(player, requested, handler, true);
+        if (targetOpt.isEmpty()) {
             return;
         }
+        CuriosRules.EquipTarget target = targetOpt.get();
+        // 装饰槽同样校验目标饰品 canEquip（cosmetic SlotContext）与被替换旧装饰饰品 canUnequip；任一拒绝则整个操作不移动物品
+        if (target.replace()) {
+            if (!CuriosRules.checkUnequipNative(target, target.existing())
+                    || !CuriosRules.checkEquipNative(target, requested)) {
+                NetworkHandler.sendToast(player, ServerRightMenuActions.TOAST_CANNOT_REPLACE);
+                return;
+            }
+        } else if (!CuriosRules.checkEquipNative(target, requested)) {
+            NetworkHandler.sendToast(player, ServerRightMenuActions.TOAST_CANNOT_EQUIP);
+            return;
+        }
+        // 校验通过后才修改槽位：整堆移入，替换时旧装饰饰品安全放回原物品栏槽位（不吞、不复制、不掉虚空）
+        ItemStack oldCosmetic = target.replace() ? target.existing().copy() : ItemStack.EMPTY;
+        ItemStack toEquip = slot.remove(requested.getCount());
+        if (toEquip.isEmpty()) {
+            return;
+        }
+        target.handler().setStackInSlot(target.index(), toEquip);
+        if (target.replace()) {
+            slot.container.setItem(slot.getSlotIndex(), oldCosmetic);
+        }
+        // 装饰槽：播放新装备饰品自身的固有装备音效（cosmetic=true）；替换只播新饰品音效，避免新旧叠播
+        playCurioEquipSound(player, toEquip, target.identifier(), target.index(), true, true);
+        menu.broadcastChanges();
     }
 
     /**
@@ -196,6 +192,31 @@ public final class ServerCuriosActions {
         }
 
         @Override
+        public boolean canUnequip(Player player, Slot slot) {
+            if (player == null || !(slot instanceof CurioSlot curioSlot) || !slot.hasItem()) {
+                return false;
+            }
+            ItemStack stack = slot.getItem();
+            if (stack.isEmpty()) {
+                return false;
+            }
+            LazyOptional<ICuriosItemHandler> lo = CuriosApi.getCuriosInventory(player);
+            ICuriosItemHandler handler = lo.resolve().orElse(null);
+            if (handler == null) {
+                return false;
+            }
+            String identifier = curioSlot.getIdentifier();
+            int index = curioSlot.getSlotIndex();
+            Optional<ICurioStacksHandler> shOpt = handler.getStacksHandler(identifier);
+            if (shOpt.isEmpty()) {
+                return false;
+            }
+            boolean cosmetic = curioSlot.isCosmetic();
+            boolean visible = cosmetic || CuriosRules.isVisible(shOpt.get(), index);
+            return CuriosRules.canUnequip(player, stack, identifier, index, cosmetic, visible);
+        }
+
+        @Override
         public boolean unequip(ServerPlayer player, Slot slot) {
             if (!(slot instanceof CurioSlot curioSlot)) {
                 return false;
@@ -214,21 +235,23 @@ public final class ServerCuriosActions {
                 return false;
             }
             ICurioStacksHandler sh = shOpt.get();
-
-            ItemStack removed;
+            IDynamicStackHandler stacks = cosmetic ? sh.getCosmeticStacks() : sh.getStacks();
+            if (stacks == null || index < 0 || index >= stacks.getSlots()) {
+                return false;
+            }
+            ItemStack removed = stacks.getStackInSlot(index).copy();
+            if (removed.isEmpty()) {
+                return false;
+            }
+            // 服务端权威卸下校验（普通槽与装饰槽均校验）：canUnequip(SlotContext) + Curios 原生卸下事件；
+            // 不可卸下直接拒绝且不改动槽位/背包/不播放音效。
+            if (!CuriosRules.checkUnequipNative(stacks, index, removed)) {
+                NetworkHandler.sendToast(player, ServerRightMenuActions.TOAST_CANNOT_UNEQUIP);
+                return false;
+            }
             if (cosmetic) {
-                IDynamicStackHandler cosmeticStacks = sh.getCosmeticStacks();
-                removed = cosmeticStacks.getStackInSlot(index).copy();
-                if (removed.isEmpty()) {
-                    return false;
-                }
-                cosmeticStacks.setStackInSlot(index, ItemStack.EMPTY);
+                stacks.setStackInSlot(index, ItemStack.EMPTY);
             } else {
-                IDynamicStackHandler stacks = sh.getStacks();
-                removed = stacks.getStackInSlot(index).copy();
-                if (removed.isEmpty()) {
-                    return false;
-                }
                 handler.setEquippedCurio(identifier, index, ItemStack.EMPTY);
             }
 
@@ -246,7 +269,8 @@ public final class ServerCuriosActions {
                 return false;
             }
             // 卸下成功：播放被卸下饰品自身的固有装备音效（cosmetic 槽 visible=true）
-            playCurioEquipSound(player, soundStack, identifier, index, cosmetic, cosmetic || isVisible(sh, index));
+            playCurioEquipSound(player, soundStack, identifier, index, cosmetic,
+                    cosmetic || isVisible(sh, index));
             inv.setChanged();
             return true;
         }

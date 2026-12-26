@@ -1,3 +1,13 @@
+right_menu 1.1
+================
+ - Add generic unequip / replace rules shared by client pre-check and server authority (armor binding curse & mayPickup, Curios canEquip / canUnequip and CurioEquipEvent / CurioUnequipEvent)
+ - Show a toast (无法卸下该物品 / 无法装备该物品 / 无法替换该物品) when an action is rejected on the client or by the server, without moving any item
+ - Add CuriosRules helper, RightMenuToastPacket (S2C) and ClientToastHandler for rule checks and rejection feedback
+ - Add SlotUnequipProvider#canUnequip default method, SlotUnequipRegistry#canUnequip and ServerRightMenuActions armor slot / item checks
+ - Remove the dev-only test ring and its Curios tag from the source tree and release jar
+ - Remove leftover debug logging from the open-source repo
+ - Bump mod version to 1.1
+
 right_menu 1.0.1
 ================
  - Add public compatibility API documentation (docs/API.md)

@@ -10,7 +10,7 @@ plugins {
     id 'net.minecraftforge.renamer' version '1.1.8+' // Required on all versions which use SRG maps at runtime.
 }
 
-version = '1.0.1'
+version = '1.1'
 group = 'com.right.menu'
 base.archivesName = 'right_menu'
 
@@ -115,7 +115,7 @@ tasks.named('jar', Jar) {
     // This artifact will not be renamed. While this will not launch in production
     // the artifact may be helpful for other developers if your mod is used as a library.
     // By assigning this archive classifier, jar file name will end in '-unobfuscated'
-    // e.g. 'right_menu-1.0.1-unobfuscated.jar'
+    // e.g. 'right_menu-1.1-unobfuscated.jar'
     archiveClassifier = 'unobfuscated'
 }
 
@@ -137,7 +137,7 @@ renamer.enableMixinRefmaps {
 renamer.classes(tasks.named('jar', Jar)) {
     // This artifact will be remapped according to the provided mappings file
     // Setting the classifier to '' will attach no extra details to the file name.
-    // e.g. 'right_menu-1.0.1.jar'
+    // e.g. 'right_menu-1.1.jar'
     archiveClassifier = ''
     // Unless set globally like above, You need to point to the mappings you wish to apply, typically this is
     // the Mapped names to SRG for older versions.
@@ -208,7 +208,7 @@ tasks.register('remapLocalMods') {
     dependsOn remapLocalModTasks
 }
 
-// 开发测试饰品标签仅用于开发环境 runClient；正式 jar 中不携带该数据包标签，避免未知物品引用告警。
+// 正式 jar 不携带任何 Curios 数据包标签（如本地开发残留 data/curios/**），避免未知物品引用告警。
 tasks.named('jar', Jar) {
     exclude 'data/curios/**'
 }
@@ -289,6 +289,8 @@ tasks.register('verifyDistribution') {
                     if (!mezzConfigClasses.isEmpty()) failures << "${jarLabel} 含禁止的 MezzConfig 类：${mezzConfigClasses.join(', ')}"
                     if (!curiosClasses.isEmpty()) failures << "${jarLabel} 含禁止的 Curios 类：${curiosClasses.join(', ')}"
                     if (!dreamRelicClasses.isEmpty()) failures << "${jarLabel} 含禁止的 dream_relics 类：${dreamRelicClasses.join(', ')}"
+                    List<String> devClasses = classEntries.findAll { it.contains('DevCurio') }
+                    if (!devClasses.isEmpty()) failures << "${jarLabel} 含禁止的开发测试类：${devClasses.join(', ')}"
 
                     List<String> curiosDataEntries = allEntries.findAll { it.startsWith('data/curios/') }
                     if (!curiosDataEntries.isEmpty()) {
@@ -481,8 +483,7 @@ tasks.register('verifyResources') {
                 'key.right_menu.drop',
                 'key.right_menu.open',
                 'key.right_menu.jei.show_recipes',
-                'key.right_menu.jei.show_uses',
-                'item.right_menu.dev_test_ring'
+                'key.right_menu.jei.show_uses'
         ]
         [zh_cn: zh, en_us: en].each { String langName, Map langMap ->
             if (langMap != null) {

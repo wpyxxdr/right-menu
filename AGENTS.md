@@ -14,13 +14,13 @@
   - 其余本地 jar（如 JEI 的 dev 运行时依赖、本地开发测试模组）不参与编译、不打包。
 - 禁止：`fg.deobf`、对 jei/curios 使用 `implementation`/`runtimeOnly`、新增远程 maven 仓库、引入 JUnit 或新依赖、打包第三方类。
 - `.\gradlew.bat remapLocalMods --offline`：用 `renamer.classes('remapLocalMod_<安全名>')`（`reverse + naiveSrg + accessTransformers`、`archiveClassifier=''`、映射走 `renamer.mappings`=`minecraft.dependency.toSrgFile`）把 `libs/*.jar` 从 SRG→official 输出到 `run/mods/` 同名 jar；新增 Forge jar 后执行一次，不从 `assemble` 自动触发。`libs/` 下的本地 jar 按需执行一次重映射。
-- 正式发布产物红线（`build/libs/right_menu-1.0.1.jar`，`renameJar` 输出；`*-unobfuscated.jar` 仅源码参考、不发布）：
-  - 不得包含 JEI（`mezz/jei/`）、MezzConfig（`mezzdev/config/`）、Curios（`top/theillusivec4/curios/`）、dream_relics 类；
-  - 不得包含 `data/curios/**`，不得暴露 `dev_test_ring` 正式数据（dev 戒指仅在非生产且加载 Curios 时注册，`jar` 已排除 `data/curios/**`）；
+- 正式发布产物红线（`build/libs/right_menu-1.1.jar`，`renameJar` 输出；`*-unobfuscated.jar` 仅源码参考、不发布）：
+  - 不得包含 JEI（`mezz/jei/`）、MezzConfig（`mezzdev/config/`）、Curios（`top/theillusivec4/curios/`）、dream_relics 类，也不得包含任何 `DevCurio*` 开发测试类；
+  - 不得包含 `data/curios/**`，不得出现 `dev_test_ring` 数据或语言键（开发测试戒指已从源码树移除；`jar` 仍排除 `data/curios/**`，`verifyDistribution` 校验 `data/curios/**`、`dev_test_ring` 与 `DevCurio*` 类均不存在）；
   - 必须包含 `right_menu.refmap.json` 且 7 条核心映射齐全、MANIFEST 含 `MixinConfigs: right_menu.mixins.json`、jar 内 `mods.toml` 中 jei/curios 为 `mandatory=false`。
 - refmap 7 条必需映射（searge，包名省略 `net/minecraft/client/gui/screens/inventory/`）：`InventoryScreenMixin.render`/`AbstractContainerScreenMixin.render` → `m_88315_(GuiGraphics;IIF)V`；`renderTooltip` → `m_280072_(GuiGraphics;II)V`；`mouseReleased` → `m_6348_(DDI)Z`；`AbstractContainerMenuMixin.clicked` → `net/minecraft/world/inventory/AbstractContainerMenu;m_150399_(IILClickType;LPlayer;)V`；`MouseHandlerMixin.grabMouse`/`releaseMouse` → `m_91601_()V`/`m_91602_()V`；另含 `InventoryMixin.getFreeSlot` → `m_36062_()I`。中间产物 `build/tmp/compileJava/compileJava-refmap.json`。**禁止手写 MixinConfigs 或 `-Dmixin.config`**（生产 jar 由 `jar()`/renamer 自动写入）。
 - 静态验证任务（独立任务，不接入 `assemble`/`build`/`check`，离线可用、兼容配置缓存，执行期扫描）：
-  - `.\gradlew.bat verifyDistribution --offline`：检查 `build/libs` 下 `right_menu-1.0.1.jar` 及非源码产物（排除 `-unobfuscated/-sources/-javadoc/-plain`）的类/数据隔离、refmap 7 条映射、MANIFEST `MixinConfigs`、jar 内 `mods.toml` 软依赖、`build.gradle` 禁用项。
+  - `.\gradlew.bat verifyDistribution --offline`：检查 `build/libs` 下 `right_menu-1.1.jar` 及非源码产物（排除 `-unobfuscated/-sources/-javadoc/-plain`）的类/数据隔离（含 `DevCurio*` 开发测试类）、refmap 7 条映射、MANIFEST `MixinConfigs`、jar 内 `mods.toml` 软依赖、`build.gradle` 禁用项。
   - `.\gradlew.bat verifyResources --offline`：检查 lang 无 BOM/可解析/key 集合一致/必要 key、`smileysans.json` 路径与回退提供器、ttf 仅读前 4 字节校验 SFNT 头、资源路径全小写（`META-INF/` 标准元数据除外）。
   - 可一起运行：`.\gradlew.bat verifyDistribution verifyResources --offline`；失败信息逐项列出缺失/多余/不符项。
 
@@ -29,7 +29,7 @@
 - 载体：`screen instanceof AbstractContainerScreen<?>`（物品栏/创造/工作站/箱炉/Curios/任意模组容器）均生效；`asRightMenuScreen` 统一判断，打字界面与暂停/标题界面除外。`enabled` 全局不随切屏重置；开关按钮在 Init.Post 动态 add、按容器左上+尺寸 `clampToScreen` 置于顶部外侧，每帧读 `enabled` 同步，切屏不残留。
 - 右键物品弹菜单；`V` 仅在载体界面且非打字界面经 `KeyPressed.Pre` 切换（无界面/暂停按 V 无效），`toggleMenuMode()` = `reset()` + `toggle()`。
 - 内置菜单项：使用(F)、装备/替换(R)、拆分(C)、丢弃(Q)、打开工作站(O)、属性、卸下（纯文字）；标签「功能名（当前绑定键）」改键动态更新。属性组 `right_menu:attributes` 以 `alwaysLast=true` 强制置底，以后新增任何功能组都排在属性组上方；跨组大分割线按 group id 变化自动插入且只出现一条。
-- 使用中不可中断、禁用项深灰、F 或点击禁用项只弹 50% 透明「正在使用物品」提示框并 1.5 秒淡出；弓/弩/谜语类不显示使用项。
+- 使用中不可中断、禁用项深灰、F 或点击禁用项只弹 50% 透明「正在使用物品」提示框并 1.5 秒淡出；弓/弩/谜语类不显示使用项。提示框文案由 `ClientRightMenuState.toastText` 提供（默认 `DEFAULT_TOAST_TEXT`），装备/替换/卸下的拒绝提示复用同一提示框：`无法卸下该物品` / `无法装备该物品` / `无法替换该物品`。
 - 使用动画走主手；装备走 `setItemSlot` 播材质音效/GameEvent.EQUIP；拆分/丢弃确认后 carried 悬停，子窗口复用同一组件，X/点外部/ESC 关闭时一并 `reset()` 主菜单。
 - 拆分子窗口数量进度条：-/+ 与可拖手柄，`selected` 钳制 0..总数，Z=0 确认无效，手柄/按钮在子窗口最上层；顶部标题「拆分」「丢弃」可拖动。
 - 使用中锁槽（客户端点击/QUICK_MOVE 拦截 + 服务端 `getFreeSlot` 跳过 + 处理器校验），完成/取消/登出解锁。
@@ -37,22 +37,24 @@
 - 属性（查看 NBT）：纯客户端本地只读窗口，见第 4 节；`BuiltinMenuActions` 注册内置「属性」项（id `right_menu:attributes`、group=ATTRIBUTES、无快捷键、有物品即显示），trigger 本地打开并关闭主菜单、返回 false。
 - 扩展 API：内置项迁移至注册表，通用 id/包/服务端处理器注册点，分组、分割线、排序、统一分发。
 - JEI（客户端）：`right_menu:jei`（order=100）查看配方(U)/查看用途(T)/收藏·取消收藏，按焦点/书签状态显示，纯本地不发包。
-- Curios（双端）：`right_menu:curios`（order=200）装备饰品/替换饰品/装备到装饰饰品栏（纯文字无快捷键）；仅玩家物品栏槽，服务端通用包权威处理，整堆装备/交换、旧饰品回原槽、播饰品固有音效。
-- 统一卸下：CORE 组「卸下」，经 `SlotUnequipRegistry` 按槽位能力判断（盔甲槽 36..40、Curios 普通/装饰槽），物品安全回背包，背包满保留原槽。
+- Curios（双端）：`right_menu:curios`（order=200）装备饰品/替换饰品/装备到装饰饰品栏（纯文字无快捷键）；仅玩家物品栏槽，服务端通用包权威处理，整堆装备/交换、旧饰品回原槽、播饰品固有音效。装备前按饰品自身 `canEquip` / `canUnequip` 与服务端原生槽位校验（`isItemValid` / `extractItem` 模拟，触发 `CurioEquipEvent` / `CurioUnequipEvent`）通用校验，失败时不移动物品并提示。
+- 统一卸下：CORE 组「卸下」，经 `SlotUnequipRegistry` 按槽位能力判断（盔甲槽 36..40、Curios 普通/装饰槽），物品安全回背包，背包满保留原槽。卸下前经 `SlotUnequipRegistry.canUnequip` 校验（盔甲：绑定诅咒 + `Slot#mayPickup`；Curios：`CuriosRules.canUnequip`），失败时服务端 `sendToast(TOAST_CANNOT_UNEQUIP)` 拒绝。
+- 装备/替换校验：盔甲槽旧盔甲为空或通过 `ServerRightMenuActions.canArmorItemBeUnequipped`（绑定诅咒 + `mayPickup`）才允许替换；客户端 `BuiltinMenuActions` 预检失败直接 `showToast` 并返回，不发包；服务端 `ServerRightMenuActions` 权威拒绝同样 `sendToast`，不取出新物品、不改槽位。
 - 游戏模式：仅 SURVIVAL/ADVENTURE 可用；创造/旁观隐藏按钮、V 无效、右键不弹、菜单/窗口立即 reset，服务端 `dispatch` 统一拒绝。
 - 进入世界欢迎信息：`ServerPlayer` 发送，蓝色「作者」可点击链接（B站 503831146）。
-- dev 测试饰品 `right_menu:dev_test_ring`：仅 dev 且装 Curios 时注册，创造模式工具页可见，`jar` 排除 `data/curios/**`。
+- 拒绝提示：服务端权威拒绝经 `RightMenuToastPacket`（S2C，id=1，`writeUtf` 最大 128 字符）→ `ClientToastHandler.show` → `ClientRightMenuState.showToast(String)`；客户端预检拒绝直接 `showToast(String)`；提示框与「正在使用物品」共用 1.5 秒淡出样式。开发测试饰品已从源码树移除，不再随仓库发布。
 
 关键文件（`src/main/java/com/right/menu/`）：
-- `RightMenuMod.java`（MOD_ID；commonSetup 调 `ensureRegistered()`/`CuriosCompat.registerServer()`；构造器注册欢迎事件与 dev 物品）、`RightMenuClientEvents.java`（Init/鼠标事件/onKeyPressed(HIGHEST)/onKeyReleased/onClosing/onClientTick/onRenderPost/onRenderTooltip/onMouseScrolled/asRightMenuScreen/toggleMenuMode/isTypingScreen/isMenuGameModeAllowed/toggleKeyLatched；按顶层窗口优先路由鼠标）、`ClientRightMenuState.java`（状态/布局/hitTest 委托 `MenuDispatcher`、closeMenu/reset/toggle/confirmSubWindow/showToast/activeScreen/preserveUseStateOnClose/SubWindow/nbtWindow；`SUBWINDOW_TITLE_H=16`、`TOAST_DURATION_MS=1500`）、`RightMenuKeyMappings.java`（6 内置键 + `registerExtraMapping`/CATEGORY/getBoundKey/Name）。
+- `RightMenuMod.java`（MOD_ID；commonSetup 调 `NetworkHandler.init()`/`ServerRightMenuActions.ensureRegistered()`/`CuriosCompat.registerServer()`；构造器注册欢迎事件）、`RightMenuClientEvents.java`（Init/鼠标事件/onKeyPressed(HIGHEST)/onKeyReleased/onClosing/onClientTick/onRenderPost/onRenderTooltip/onMouseScrolled/asRightMenuScreen/toggleMenuMode/isTypingScreen/isMenuGameModeAllowed/toggleKeyLatched；按顶层窗口优先路由鼠标）、`ClientRightMenuState.java`（状态/布局/hitTest 委托 `MenuDispatcher`、closeMenu/reset/toggle/confirmSubWindow/showToast()/showToast(String)/activeScreen/preserveUseStateOnClose/SubWindow/nbtWindow；`DEFAULT_TOAST_TEXT="正在使用物品"`、`toastText`、`SUBWINDOW_TITLE_H=16`、`TOAST_DURATION_MS=1500`）、`RightMenuKeyMappings.java`（6 内置键 + `registerExtraMapping`/CATEGORY/getBoundKey/Name）。
 - `MenuRenderer.java`（`drawOverlay` 顺序 drawUseProgress→drawMenu→drawSubWindow→drawNbtWindow→drawToast；`renderOverlay` 统一 disableDepthTest + Z 抬升；常量 `MENU_Z_OFFSET=500`、`SUBWINDOW_Z_OFFSET=100`、`HANDLE=0xFFD6C7B0`、`ITEM_H=14`、`MENU_PADDING_X=8`、`MENU_PADDING_Y=1`、`MENU_BORDER_W=1`、`SMALL_DIVIDER_H=1`、`BIG_DIVIDER_H=1`；配色见第 4 节；窗口分区/无阴影/滚动条/关闭 X 字形绘制）、`ToggleButton.java`、`CursorPreserver.java`、`RightMenuPlayerEvents.java`、`RightMenuGameModes.java`（`isAllowed(GameType)` 仅 SURVIVAL/ADVENTURE）、`CuriosScreenCompat.java`（类名前缀字符串探测 CuriosScreen，不加载 Curios 类）。
 - `NbtViewWindow.java`（NBT 窗口布局/滚动状态；默认 280×184、最小 240×160、`PADDING=6`、`DRAG_H=16`、`TITLE_H=16`、`BUTTONBAR_H=28`、`CLOSE_W=18`、`CONFIRM_W=56`、`CONFIRM_H=18`、`CONFIRM_PAD=8`、`SCROLL_W=12`、`SCROLL_THUMB_W=5`、`SCROLL_ARROW_H=10`、`LINE_H=14`、`TEXT_CLIP_PAD=3`、`TEXT_TOP_INSET=2`、`THUMB_MIN_H=10`；`layout/computeLines/visibleLines/maxScroll/clampScroll/scrollBy/layoutThumb/updateScrollFromThumb`）、`RightMenuFonts.java`（`SMILEY_SANS=right_menu:smileysans`、`SMILEY_SANS_STYLE`、`smileySans(String)`）。
-- `ServerRightMenuActions.java`（startUse/finishActiveUse/equip/unequipArmor/ActiveUse/槽位校验与锁槽查询/静态块注册内置处理器）、`ServerActionRegistry.java`（`dispatch` 校验游戏模式与 id）。
+- `ServerRightMenuActions.java`（startUse/finishActiveUse/equip/unequipArmor/ActiveUse/槽位校验与锁槽查询/静态块注册内置处理器；拒绝提示常量 `TOAST_CANNOT_UNEQUIP`/`TOAST_CANNOT_EQUIP`/`TOAST_CANNOT_REPLACE`，公开校验 `canArmorSlotBeUnequipped`/`canArmorItemBeUnequipped`）、`ServerActionRegistry.java`（`dispatch` 校验游戏模式与 id）、`NetworkHandler.java`（`PROTOCOL_VERSION`；注册 `RightMenuPacket`(id=0, C2S) 与 `RightMenuToastPacket`(id=1, S2C)；`sendToast(ServerPlayer, String)`）、`RightMenuToastPacket.java` / `ClientToastHandler.java`（服务端权威拒绝 → 客户端提示，`ClientToastHandler` 隔离 `@OnlyIn(CLIENT)` 引用）。
 - 扩展 API：`MenuAction.java`/`MenuActionContext.java`/`MenuGroup.java`（record 含 `alwaysLast`，保留 2 参便捷构造默认 false；内置 CORE order=0、JEI=100、Curios=200、ATTRIBUTES `right_menu:attributes` order=0 alwaysLast=true）/`MenuEntry.java`（统一 `entryX/entryY/entryW/entryH` 矩形与 `contains`）/`MenuActionRegistry.java`（排序首列 `alwaysLast`）/`BuiltinMenuActions.java`/`MenuDispatcher.java`（客户端；主菜单无拖动）。
-- 卸下：`SlotUnequipProvider.java`/`SlotUnequipRegistry.java`（可扩展能力注册表）。
-- `compat/jei/`：`RightMenuJeiPlugin.java`（`@JeiPlugin` uid `right_menu:jei`）、`JeiMenuActions.java`、`JeiCompat.java`。`compat/curios/`：`CuriosCompat.java`（`isDevTestEnabled()` = 已加载 Curios 且 `!FMLLoader.isProduction()`）、`ServerCuriosActions.java`、`CuriosMenuActions.java`、`DevCurioRingItem.java`/`DevCuriosItems.java`。
+- 卸下：`SlotUnequipProvider.java`（含默认方法 `canUnequip(Player, Slot)`，默认 `true`，供客户端预检与服务端校验）/ `SlotUnequipRegistry.java`（可扩展能力注册表 + `canUnequip(Player, Slot)`；内置盔甲 provider 委托 `ServerRightMenuActions.canArmorSlotBeUnequipped`）。
+- `compat/jei/`：`RightMenuJeiPlugin.java`（`@JeiPlugin` uid `right_menu:jei`）、`JeiMenuActions.java`、`JeiCompat.java`。`compat/curios/`：`CuriosCompat.java`（软依赖守卫 `isLoaded()`/`registerServer()`）、`CuriosRules.java`（通用规则：`EquipTarget`/`context`/`isVisible`/`canEquip`/`canUnequip`/`findEquipTarget`/`checkEquipNative`/`checkUnequipNative`）、`ServerCuriosActions.java`、`CuriosMenuActions.java`。
+- 规则要点：`CuriosRules.findEquipTarget` 按 `getItemStackSlots` 类型顺序取首个空槽，全满则选槽 0 且 `replace=true`；`cosmeticOnly` 跳过无装饰槽类型；服务端写入前用 `IDynamicStackHandler#isItemValid`（触发 `CurioEquipEvent`）与 `extractItem(..., true)`（触发 `CurioUnequipEvent`）原生模拟校验；Curios 5.14.1 实际事件为 `CurioEquipEvent` / `CurioUnequipEvent`。禁止硬编码物品 ID / 模组名 / 黑名单。
 - Mixin：`InventoryScreenMixin.java`（render TAIL 抬 Z→`MenuRenderer.renderOverlay`）、`AbstractContainerScreenMixin.java`（renderTooltip/mouseReleased HEAD 取消 + render TAIL）、`AbstractContainerMenuMixin.java`（clicked HEAD 取消）、`InventoryMixin.java`（getFreeSlot 跳槽）、`MouseHandlerMixin.java`（光标恢复）。
-- 资源：`right_menu.mixins.json`、`assets/right_menu/lang/{zh_cn,en_us}.json`、`assets/right_menu/font/{smileysans.json,smileysans.ttf}`、`META-INF/mods.toml`、`data/curios/tags/items/ring.json`（仅 dev）、`build.gradle`。
+- 资源：`right_menu.mixins.json`、`assets/right_menu/lang/{zh_cn,en_us}.json`、`assets/right_menu/font/{smileysans.json,smileysans.ttf}`、`META-INF/mods.toml`、`build.gradle`。
 
 ## 4. 必须遵守的交互 / 渲染 / 网络约束（只留结论）
 交互 / 按键：
@@ -127,10 +129,11 @@
 8. 工作站光标首次/再次/切换/关闭重开不跳中央；按钮不与槽位/标题重叠、点击不穿透。
 9. 联机/伪造包：越界/负数 action 被忽略且不崩、锁槽物品 drop/split/equip 被拒；创造/旁观服务端全部操作被拒；`mc_develop` vanillaSource 未安装（精确核对需装源码包）。
 10. JEI/Curios：`runClient` 确认 Mod List 出现且无 `NoSuchMethodError`、菜单出现 JEI/Curios 分组（配方/用途/收藏按状态、装备饰品/装饰饰品），点击后关主菜单或使用状态保留；无 JEI/Curios 时静默跳过。
-11. dev 戒指：创造页可见、`/give @s right_menu:dev_test_ring`、按 G 见 ring 槽；移除 Curios 后静默跳过；正式环境不出现 dev 戒指与 `data/curios`。
+11. 拒绝提示：生存模式下给盔甲附绑定诅咒后尝试替换/卸下、给 Curios 穿戴不满足 `canEquip` 条件或不可卸下的饰品时，客户端弹出「无法卸下该物品」/「无法装备该物品」/「无法替换该物品」并关闭菜单，物品不移动、不吞不复制；创造模式不弹菜单；服务端拒绝（如伪造包）同样提示且槽位不变。
 12. 属性/NBT 窗口：右键「属性」打开，无 NBT 显示「无 NBT 标签」；滚动条/箭头/滑块拖动/滚轮在溢出时生效、不溢出时不穿透；标题栏拖动/贴边 X/确定/点外部/ESC 关闭；窗口置顶且主菜单不悬停不误触；字体无方块、无裁切/重叠；创造/旁观立即关闭。
 
 每次结束必须更新 AGENTS.md
 
 ## 6. 版本记录
+- 1.1：新增卸下/替换通用规则校验（`CuriosRules`、`SlotUnequipProvider#canUnequip`、盔甲绑定诅咒/`mayPickup` 校验）与服务端权威拒绝提示（`RightMenuToastPacket`、`ClientToastHandler`、`ClientRightMenuState.showToast(String)`）；修正 `curios` 装备/替换/装饰槽的槽位目标选择（首个空槽优先、全满替换）；源码树移除开发测试戒指（`DevCuriosItems`/`DevCurioRingItem`/`data/curios/tags/items/ring.json`/语言键）与 `InventoryScreenMixin` 残留调试日志；`verifyDistribution` 增加 `DevCurio*` 类检查；`API_VERSION` 仍为 1（仅新增默认方法，二进制兼容）。
 - 1.0.1：公开兼容 API（`com.right.menu.api`）与 `docs/API.md` 收口；纯逻辑 helper 抽取（`logic/`）；新增离线静态验证任务 `verifyDistribution` / `verifyResources`；清理旧版根包重复类与本地路径；开发测试饰品仅在开发环境加载，`data/curios/**` 不进入正式 jar。

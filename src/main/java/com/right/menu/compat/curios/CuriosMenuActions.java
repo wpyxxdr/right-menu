@@ -1,6 +1,8 @@
 package com.right.menu.compat.curios;
 
+import com.right.menu.ClientRightMenuState;
 import com.right.menu.RightMenuMod;
+import com.right.menu.ServerRightMenuActions;
 import com.right.menu.api.MenuAction;
 import com.right.menu.api.MenuActionContext;
 import com.right.menu.api.MenuGroup;
@@ -105,6 +107,9 @@ public final class CuriosMenuActions {
 
         @Override
         public boolean trigger(MenuActionContext ctx) {
+            if (!validateBeforeSend(ctx, false)) {
+                return true;
+            }
             RightMenuApi.sendRequest(ID, ctx.slot().index, 0);
             return true;
         }
@@ -155,9 +160,47 @@ public final class CuriosMenuActions {
 
         @Override
         public boolean trigger(MenuActionContext ctx) {
+            if (!validateBeforeSend(ctx, true)) {
+                return true;
+            }
             RightMenuApi.sendRequest(ID, ctx.slot().index, 0);
             return true;
         }
+    }
+
+    /**
+     * 客户端点击前规则预检（不替代服务端权威校验）：按与服务端一致的槽位选择逻辑，
+     * 校验待放入物品 canEquip，替换时同时校验旧饰品 canUnequip；任一不允许则弹出
+     * 居中半透明提示并返回 false（调用方关闭菜单、不发包，不移动物品）。
+     */
+    private static boolean validateBeforeSend(MenuActionContext ctx, boolean cosmetic) {
+        Player player = ctx.player();
+        ItemStack stack = ctx.stack();
+        LazyOptional<ICuriosItemHandler> lo = player == null ? LazyOptional.empty() : CuriosApi.getCuriosInventory(player);
+        ICuriosItemHandler handler = player == null ? null : lo.resolve().orElse(null);
+        Optional<CuriosRules.EquipTarget> targetOpt = handler == null
+                ? Optional.empty() : CuriosRules.findEquipTarget(player, stack, handler, cosmetic);
+        if (targetOpt.isEmpty()) {
+            ClientRightMenuState.showToast(ServerRightMenuActions.TOAST_CANNOT_EQUIP);
+            return false;
+        }
+        CuriosRules.EquipTarget target = targetOpt.get();
+        if (target.replace()) {
+            boolean ok = CuriosRules.canUnequip(player, target.existing(), target.identifier(), target.index(),
+                    target.cosmetic(), target.visible())
+                    && CuriosRules.canEquip(player, stack, target.identifier(), target.index(),
+                    target.cosmetic(), target.visible());
+            if (!ok) {
+                ClientRightMenuState.showToast(ServerRightMenuActions.TOAST_CANNOT_REPLACE);
+            }
+            return ok;
+        }
+        boolean ok = CuriosRules.canEquip(player, stack, target.identifier(), target.index(),
+                target.cosmetic(), target.visible());
+        if (!ok) {
+            ClientRightMenuState.showToast(ServerRightMenuActions.TOAST_CANNOT_EQUIP);
+        }
+        return ok;
     }
 
     /** 目标物品可被 Curios 识别，且存在匹配的装饰槽（hasCosmetic）能力；否则不显示装饰栏菜单项。 */
@@ -183,13 +226,9 @@ public final class CuriosMenuActions {
         return false;
     }
 
-    /** 所有匹配的 Curios 槽位均被占用时视为“替换”。 */
+    /** 按与服务端一致的槽位选择逻辑，目标全满需交换旧饰品时视为“替换”。 */
     private static boolean isReplace(ItemStack stack, Player player) {
         if (player == null || stack == null || stack.isEmpty()) {
-            return false;
-        }
-        Map<String, ISlotType> slots = CuriosApi.getItemStackSlots(stack, player);
-        if (slots.isEmpty()) {
             return false;
         }
         LazyOptional<ICuriosItemHandler> lo = CuriosApi.getCuriosInventory(player);
@@ -197,21 +236,8 @@ public final class CuriosMenuActions {
         if (handler == null) {
             return false;
         }
-        boolean found = false;
-        for (String identifier : slots.keySet()) {
-            Optional<ICurioStacksHandler> shOpt = handler.getStacksHandler(identifier);
-            if (shOpt.isEmpty()) {
-                continue;
-            }
-            IDynamicStackHandler stacks = shOpt.get().getStacks();
-            int size = shOpt.get().getSlots();
-            for (int i = 0; i < size; i++) {
-                found = true;
-                if (stacks.getStackInSlot(i).isEmpty()) {
-                    return false;
-                }
-            }
-        }
-        return found;
+        return CuriosRules.findEquipTarget(player, stack, handler, false)
+                .map(CuriosRules.EquipTarget::replace)
+                .orElse(false);
     }
 }

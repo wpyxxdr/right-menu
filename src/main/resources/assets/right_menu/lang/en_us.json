@@ -7,6 +7,5 @@
   "key.right_menu.drop": "Drop",
   "key.right_menu.open": "Open",
   "key.right_menu.jei.show_recipes": "Show Recipes",
-  "key.right_menu.jei.show_uses": "Show Uses",
-  "item.right_menu.dev_test_ring": "Dev Test Ring (Curios)"
+  "key.right_menu.jei.show_uses": "Show Uses"
 }

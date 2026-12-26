@@ -14,12 +14,14 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.MenuConstructor;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Equipable;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -32,6 +34,11 @@ import net.minecraftforge.fml.common.Mod;
 public class ServerRightMenuActions {
 
     private static final Map<UUID, ActiveUse> ACTIVE_USES = new HashMap<>();
+
+    /** 规则拒绝时的居中提示文字（沿用现有 showToast 提示框样式）。 */
+    public static final String TOAST_CANNOT_UNEQUIP = "无法卸下该物品";
+    public static final String TOAST_CANNOT_EQUIP = "无法装备该物品";
+    public static final String TOAST_CANNOT_REPLACE = "无法替换该物品";
 
     static {
         RightMenuApi.registerServerAction(RightMenuActionIds.USE, (player, slotIndex, amount, extra) -> {
@@ -57,6 +64,10 @@ public class ServerRightMenuActions {
         RightMenuApi.registerServerAction(RightMenuActionIds.UNEQUIP, (player, slotIndex, amount, extra) -> {
             if (isValidSlotIndex(player, slotIndex) && !isSlotLockedByActiveUse(player, slotIndex)) {
                 Slot slot = player.containerMenu.getSlot(slotIndex);
+                if (!SlotUnequipRegistry.canUnequip(player, slot)) {
+                    NetworkHandler.sendToast(player, TOAST_CANNOT_UNEQUIP);
+                    return;
+                }
                 if (SlotUnequipRegistry.unequip(player, slot)) {
                     player.containerMenu.broadcastChanges();
                 }
@@ -291,6 +302,11 @@ public class ServerRightMenuActions {
         Inventory inv = player.getInventory();
         // 旧盔甲（当前盔甲槽）取引用，稍后换回源槽；新盔甲从源槽取出，避免双引用
         ItemStack oldArmor = inv.getItem(armorIdx);
+        // 尊重原版盔甲槽卸下规则（如生存/冒险模式的绑定诅咒）：旧盔甲不可移出则整个替换拒绝，不取出新盔甲
+        if (!oldArmor.isEmpty() && !canArmorItemBeUnequipped(player, equipSlot, oldArmor)) {
+            NetworkHandler.sendToast(player, TOAST_CANNOT_REPLACE);
+            return;
+        }
         ItemStack newArmor = slot.remove(slot.getItem().getCount());
         // 用 setItemSlot 装备新盔甲：内部 verifyEquippedItem + onEquipItem，
         // 自动播放 Equipable.getEquipSound()（ArmorItem 取材质音效，其余回退 ARMOR_EQUIP_GENERIC），
@@ -311,6 +327,9 @@ public class ServerRightMenuActions {
         if (slot == null || !slot.hasItem()) {
             return false;
         }
+        if (!canArmorSlotBeUnequipped(player, slot)) {
+            return false;
+        }
         int idx = slot.getSlotIndex();
         if (slot.container != player.getInventory() || idx < 36 || idx >= 40) {
             return false;
@@ -325,6 +344,47 @@ public class ServerRightMenuActions {
             player.setItemSlot(equipSlot, removed);
         }
         inv.setChanged();
+        return true;
+    }
+
+    /**
+     * 原版盔甲槽卸下规则校验：非创造模式下的绑定诅咒不可卸下，且尊重原版槽位 mayPickup
+     * （等价于原版 ArmorSlot 的 canTakeStack 校验）。客户端预检与服务端权威校验共用。
+     */
+    public static boolean canArmorSlotBeUnequipped(Player player, Slot slot) {
+        if (player == null || slot == null || !slot.hasItem()) {
+            return false;
+        }
+        ItemStack stack = slot.getItem();
+        if (!player.isCreative() && EnchantmentHelper.hasBindingCurse(stack)) {
+            return false;
+        }
+        return slot.mayPickup(player);
+    }
+
+    /**
+     * 按装备槽位查找当前容器中的盔甲槽并校验旧盔甲能否移出（绑定诅咒 / mayPickup）。
+     * 无对应槽位时仅按绑定诅咒与模式校验；空旧盔甲视为允许。
+     */
+    public static boolean canArmorItemBeUnequipped(Player player, EquipmentSlot equipSlot, ItemStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            return true;
+        }
+        if (player == null || equipSlot == null) {
+            return false;
+        }
+        if (!player.isCreative() && EnchantmentHelper.hasBindingCurse(stack)) {
+            return false;
+        }
+        int armorIdx = armorSlotIndex(equipSlot);
+        if (armorIdx < 0 || player.containerMenu == null) {
+            return true;
+        }
+        for (Slot s : player.containerMenu.slots) {
+            if (s != null && s.container == player.getInventory() && s.getSlotIndex() == armorIdx) {
+                return s.mayPickup(player);
+            }
+        }
         return true;
     }
 

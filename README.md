@@ -9,7 +9,7 @@
 | 模组名 | 右键菜单（`right_menu`） |
 | 支持版本 | Minecraft 1.20.1 / Forge 47.4.29 / Java 17 |
 | 模组 ID | `right_menu` |
-| 当前版本 | 1.0.1 |
+| 当前版本 | 1.1 |
 | 开源许可证 | MIT（同时保留 Forge MDK 自带的 `LICENSE.txt`，LGPL 2.1） |
 
 ## 功能简介
@@ -21,13 +21,14 @@
 - **按键开关**：按 `V` 在当前容器界面切换菜单启用状态，界面顶部提供开关按钮；所有按键均可在控制设置中重新绑定。
 - **JEI 联动（可选）**：已安装 JEI 时，可在菜单中查看配方、查看用途、收藏/取消收藏物品。
 - **Curios 联动（可选）**：已安装 Curios 时，可在菜单中装备、替换饰品及卸下已装备的饰品。
+- **规则校验与拒绝提示**：装备、替换、卸下会按物品自身规则校验（如绑定诅咒、Curios 的 `canEquip` / `canUnequip` 与装备/卸下事件），不满足条件时弹出提示且不移动物品。
 - **游戏模式限制**：仅在生存 / 冒险模式下可用，创造与旁观模式不弹出菜单。
 - **可扩展 API**：提供菜单项、服务端动作与槽位卸下能力注册接口，便于附属模组扩展菜单，接入说明见 [`docs/API.md`](docs/API.md)。
 
 ## 安装方法
 
 1. 安装 Minecraft 1.20.1 与 Forge 47.4.29。
-2. 将构建得到的 `right_menu-1.0.1.jar` 放入游戏目录下的 `mods/` 文件夹。
+2. 将构建得到的 `right_menu-1.1.jar` 放入游戏目录下的 `mods/` 文件夹。
 3. 启动游戏即可。JEI 与 Curios 为可选软依赖，未安装时相关联动自动跳过。
 
 ## 构建方法
@@ -38,7 +39,7 @@
 .\gradlew.bat build
 ```
 
-构建产物位于 `build/libs/`：发布用正式产物为 `right_menu-1.0.1.jar`（`*-unobfuscated.jar` 仅供开发参考，请勿作为发布包上传）。
+构建产物位于 `build/libs/`：发布用正式产物为 `right_menu-1.1.jar`（`*-unobfuscated.jar` 仅供开发参考，请勿作为发布包上传）。
 
 启动开发环境客户端测试：
 
@@ -68,6 +69,13 @@ JEI 与 Curios 仅作为编译期 `compileOnly` 依赖使用，相关 jar 不随
 - Issues 链接：<https://github.com/wpyxxdr/right-menu/issues>
 
 ## 更新日志
+
+### 1.1
+
+- 新增卸下 / 替换通用规则校验：盔甲槽校验绑定诅咒与 `mayPickup`，Curios 槽位校验饰品自身 `canEquip` / `canUnequip` 并触发 / 尊重 `CurioEquipEvent` / `CurioUnequipEvent`，客户端预检与服务端权威校验共用同一套规则，不写死物品 ID 或模组名。
+- 装备、替换、卸下被拒绝时（客户端预检或服务端权威拒绝）弹出「无法卸下该物品」/「无法装备该物品」/「无法替换该物品」提示，不移动、不吞、不复制物品。
+- 新增 `CuriosRules` 规则助手与 `RightMenuToastPacket`（S2C 提示包）；`SlotUnequipProvider` 新增默认方法 `canUnequip`（对现有附属保持二进制兼容，`API_VERSION` 仍为 1）。
+- 源码树中移除开发测试戒指及其 Curios 标签、语言键与残留调试日志，正式产物不再包含任何开发测试内容。
 
 ### 1.0.1
 

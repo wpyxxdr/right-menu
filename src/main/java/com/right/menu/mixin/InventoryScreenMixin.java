@@ -1,12 +1,10 @@
 package com.right.menu.mixin;
 
-import com.mojang.logging.LogUtils;
 import com.right.menu.MenuRenderer;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
-import org.slf4j.Logger;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -33,15 +31,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(InventoryScreen.class)
 public abstract class InventoryScreenMixin {
 
-    private static final Logger LOGGER = LogUtils.getLogger();
-    private static boolean renderTailHitLogged = false;
-
     @Inject(method = "render", at = @At("TAIL"))
     private void rightMenu$renderOverlay(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick, CallbackInfo ci) {
-        if (!renderTailHitLogged) {
-            renderTailHitLogged = true;
-            LOGGER.debug("right_menu render TAIL hit");
-        }
         InventoryScreen screen = (InventoryScreen) (Object) this;
         MenuRenderer.renderOverlay(guiGraphics, screen, mouseX, mouseY);
     }

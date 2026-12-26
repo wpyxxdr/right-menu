@@ -7,6 +7,5 @@
   "key.right_menu.drop": "丢弃",
   "key.right_menu.open": "打开",
   "key.right_menu.jei.show_recipes": "查看配方",
-  "key.right_menu.jei.show_uses": "查看用途",
-  "item.right_menu.dev_test_ring": "开发测试戒指（Curios）"
+  "key.right_menu.jei.show_uses": "查看用途"
 }

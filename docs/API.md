@@ -8,7 +8,7 @@
 
 ```groovy
 dependencies {
-    compileOnly files('libs/right_menu-1.0.1.jar')
+    compileOnly files('libs/right_menu-1.1.jar')
 }
 ```
 
@@ -22,7 +22,7 @@ dependencies {
 [[dependencies.yourmodid]]
     modId="right_menu"
     mandatory=false
-    versionRange="[1.0.1,)"
+    versionRange="[1.1,)"
     ordering="AFTER"
     side="BOTH"
 ```

@@ -4,6 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.Slot;
 
 /**
@@ -40,6 +41,19 @@ public final class SlotUnequipRegistry {
         return false;
     }
 
+    /** 按槽位上下文分发到首个匹配的 provider 校验是否允许卸下（客户端预检与服务端前置校验共用）。 */
+    public static boolean canUnequip(Player player, Slot slot) {
+        if (player == null || slot == null || !slot.hasItem()) {
+            return false;
+        }
+        for (SlotUnequipProvider provider : PROVIDERS.values()) {
+            if (provider.matches(slot)) {
+                return provider.canUnequip(player, slot);
+            }
+        }
+        return false;
+    }
+
     /** 按槽位上下文分发到首个匹配的 provider 执行卸下；无匹配或卸下失败返回 false。 */
     public static boolean unequip(ServerPlayer player, Slot slot) {
         if (player == null || slot == null || !slot.hasItem()) {
@@ -67,6 +81,11 @@ public final class SlotUnequipRegistry {
             return slot.container instanceof net.minecraft.world.entity.player.Inventory
                     && slot.getSlotIndex() >= 36
                     && slot.getSlotIndex() < 40;
+        }
+
+        @Override
+        public boolean canUnequip(Player player, Slot slot) {
+            return ServerRightMenuActions.canArmorSlotBeUnequipped(player, slot);
         }
 
         @Override
